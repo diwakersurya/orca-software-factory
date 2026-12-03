@@ -499,6 +499,30 @@ export class OrcaAdapter {
     return { ok: true };
   }
 
+  async activateWorktree(workspaceId: string): Promise<{ ok: boolean; error?: string }> {
+    if (!workspaceId.trim()) {
+      return { ok: false, error: "Worktree ID is required" };
+    }
+    const selector = workspaceId.startsWith("id:") ? workspaceId : `id:${workspaceId}`;
+    const res = await this.run(
+      this.bin,
+      ["worktree", "activate", "--worktree", selector, "--json"],
+      { timeoutMs: 10_000 },
+    );
+    const parsed = safeJsonParse<Record<string, unknown>>(res.stdout);
+    if (res.code !== 0 || parsed?.ok === false) {
+      const errObj = (parsed?.error as Record<string, unknown> | undefined) ?? null;
+      return {
+        ok: false,
+        error:
+          (typeof errObj?.message === "string" ? errObj.message : null) ||
+          res.stderr.trim() ||
+          "Failed to open worktree in Orca",
+      };
+    }
+    return { ok: true };
+  }
+
   async setEnabled(automationId: string, enabled: boolean): Promise<{ ok: boolean; error?: string }> {
     const res = await this.run(this.bin, [
       "automations",

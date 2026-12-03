@@ -344,6 +344,39 @@ const server = Bun.serve({
       },
     },
 
+    "/api/runs/open-worktree": {
+      POST: async (req) => {
+        try {
+          const body = (await readJsonBody(req)) as { workspaceId?: string };
+          if (!body.workspaceId?.trim()) {
+            return json({ error: "workspaceId is required" }, 400);
+          }
+          const res = await orca.activateWorktree(body.workspaceId.trim());
+          if (!res.ok) return json({ error: res.error }, 502);
+          return json({ ok: true });
+        } catch (err) {
+          return errorResponse(err);
+        }
+      },
+    },
+
+    "/open-worktree": {
+      GET: async (req) => {
+        const url = new URL(req.url);
+        const id = url.searchParams.get("id")?.trim() ?? "";
+        if (!id) {
+          return new Response("Missing ?id=<workspaceId> parameter", { status: 400 });
+        }
+        const res = await orca.activateWorktree(id);
+        if (!res.ok) {
+          return new Response(`Could not open worktree in Orca: ${res.error ?? "unknown error"}`, {
+            status: 502,
+          });
+        }
+        return Response.redirect(new URL("/", req.url).toString(), 302);
+      },
+    },
+
     "/api/runs/cancel": {
       POST: async (req) => {
         try {

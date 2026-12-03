@@ -144,6 +144,12 @@ export function useImportFactory() {
   });
 }
 
+export function useOpenRunWorktree() {
+  return useMutation({
+    mutationFn: (workspaceId: string) => api.openRunWorktree(workspaceId),
+  });
+}
+
 export function useCancelRun() {
   const qc = useQueryClient();
   return useMutation({

@@ -5,9 +5,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { FactoryStageId, OrcaRun, StageRunStatus } from "@orca-software-factory/core";
 import * as stylex from "@stylexjs/stylex";
-import { Copy, ExternalLink, GitBranch, RefreshCw, Terminal } from "lucide-react";
+import { Copy, ExternalLink, FolderOpen, GitBranch, Link2, RefreshCw, Terminal } from "lucide-react";
 import { useState } from "react";
-import { useRunTerminal, useRunWorktree } from "../queries.ts";
+import { useOpenRunWorktree, useRunTerminal, useRunWorktree } from "../queries.ts";
 
 const STAGE_META: Array<{ id: FactoryStageId; num: string; label: string }> = [
   { id: "intake", num: "01", label: "Intake" },
@@ -132,8 +132,22 @@ export function RunInspector({
   });
 
   const worktreeQuery = useRunWorktree(run.workspacePath, Boolean(run.workspacePath));
+  const openWorktreeMutation = useOpenRunWorktree();
 
   const terminalText = terminalQuery.data?.lines.join("\n") ?? "";
+  const openWorktreeUrl = run.workspaceId
+    ? `${window.location.origin}/open-worktree?id=${encodeURIComponent(run.workspaceId)}`
+    : null;
+
+  const copyWorktreeUrl = async () => {
+    if (!openWorktreeUrl) return;
+    try {
+      await navigator.clipboard.writeText(openWorktreeUrl);
+      onNotify("Copied Open-in-Orca worktree URL.");
+    } catch {
+      onNotify("Could not copy URL to clipboard.", true);
+    }
+  };
 
   const copyLogs = async () => {
     if (!terminalText) return;
@@ -247,26 +261,55 @@ export function RunInspector({
         )}
 
         {/* Worktree & Git Context */}
-        {run.workspacePath && (
+        {(run.workspacePath || run.workspaceId) && (
           <VStack gap={2}>
-            <HStack gap={2} align="center" wrap="wrap">
-              <GitBranch size={14} />
-              <Text size="sm" weight="semibold">
-                Worktree & Git State
-              </Text>
-              {worktreeQuery.data?.branch && (
-                <Badge label={worktreeQuery.data.branch} variant="info" />
-              )}
-              {worktreeQuery.data?.headCommit && (
-                <Badge label={worktreeQuery.data.headCommit} variant="neutral" />
-              )}
-              {worktreeQuery.data && !worktreeQuery.data.exists && (
-                <Badge label="Cleaned up" variant="neutral" />
+            <HStack justify="between" align="center" wrap="wrap" gap={2}>
+              <HStack gap={2} align="center" wrap="wrap">
+                <GitBranch size={14} />
+                <Text size="sm" weight="semibold">
+                  Worktree & Git State
+                </Text>
+                {worktreeQuery.data?.branch && (
+                  <Badge label={worktreeQuery.data.branch} variant="info" />
+                )}
+                {worktreeQuery.data?.headCommit && (
+                  <Badge label={worktreeQuery.data.headCommit} variant="neutral" />
+                )}
+                {worktreeQuery.data && !worktreeQuery.data.exists && (
+                  <Badge label="Cleaned up" variant="neutral" />
+                )}
+              </HStack>
+              {run.workspaceId && (
+                <HStack gap={2} align="center">
+                  <Button
+                    label="Copy Worktree URL"
+                    icon={<Link2 size={13} />}
+                    size="sm"
+                    variant="ghost"
+                    onClick={copyWorktreeUrl}
+                  />
+                  <Button
+                    label="Open in Orca"
+                    icon={<FolderOpen size={13} />}
+                    size="sm"
+                    variant="secondary"
+                    isDisabled={worktreeQuery.data?.exists === false}
+                    isLoading={openWorktreeMutation.isPending}
+                    onClick={() =>
+                      openWorktreeMutation.mutate(run.workspaceId!, {
+                        onSuccess: () => onNotify("Opened worktree in Orca."),
+                        onError: (e) => onNotify(e.message, true),
+                      })
+                    }
+                  />
+                </HStack>
               )}
             </HStack>
-            <Text size="sm" color="secondary">
-              {run.workspacePath}
-            </Text>
+            {run.workspacePath && (
+              <Text size="sm" color="secondary">
+                {run.workspacePath}
+              </Text>
+            )}
             {worktreeQuery.data?.headMessage && (
               <Text size="sm" color="secondary">
                 HEAD: {worktreeQuery.data.headMessage}

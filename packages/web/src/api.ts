@@ -116,6 +116,11 @@ export const api = {
   },
   getRunWorktree: (path: string) =>
     request<WorktreeGitStatus>(`/api/runs/worktree?path=${encodeURIComponent(path)}`),
+  openRunWorktree: (workspaceId: string) =>
+    request<{ ok: boolean }>("/api/runs/open-worktree", {
+      method: "POST",
+      body: JSON.stringify({ workspaceId }),
+    }),
   cancelRun: (automationId: string, runId: string) =>
     request<{ ok: boolean }>("/api/runs/cancel", {
       method: "POST",

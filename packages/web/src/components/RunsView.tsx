@@ -9,10 +9,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { OrcaRun } from "@orca-software-factory/core";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronDown, ChevronRight, RefreshCw, Square } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderOpen, RefreshCw, Square } from "lucide-react";
 import { useState } from "react";
 import type { RunGroup } from "../api.ts";
-import { useCancelRun } from "../queries.ts";
+import { useCancelRun, useOpenRunWorktree } from "../queries.ts";
 import { RunInspector } from "./RunInspector.tsx";
 
 const s = stylex.create({
@@ -73,6 +73,7 @@ export function RunsView({
   onNotify: (msg: string, isError?: boolean) => void;
 }) {
   const cancelMutation = useCancelRun();
+  const openWorktreeMutation = useOpenRunWorktree();
   const [showSkipped, setShowSkipped] = useState(false);
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
 
@@ -175,6 +176,21 @@ export function RunsView({
                                 </HStack>
 
                                 <HStack gap={2} align="center">
+                                  {run.workspaceId && (
+                                    <Button
+                                      label="Open in Orca"
+                                      icon={<FolderOpen size={13} />}
+                                      variant="ghost"
+                                      size="sm"
+                                      isLoading={openWorktreeMutation.isPending}
+                                      onClick={() =>
+                                        openWorktreeMutation.mutate(run.workspaceId!, {
+                                          onSuccess: () => onNotify("Opened worktree in Orca."),
+                                          onError: (e) => onNotify(e.message, true),
+                                        })
+                                      }
+                                    />
+                                  )}
                                   {canCancel && (
                                     <Button
                                       label="Cancel"
