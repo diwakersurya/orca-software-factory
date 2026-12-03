@@ -8,12 +8,16 @@ import * as stylex from "@stylexjs/stylex";
 const s = stylex.create({
   strip: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(128px, 1fr))",
-    gap: 8,
+    gridTemplateColumns: {
+      default: "repeat(auto-fit, minmax(120px, 1fr))",
+      "@media (min-width: 1024px)": "repeat(9, minmax(0, 1fr))",
+    },
+    gap: 6,
   },
   stepBtn: {
+    minWidth: 0,
     textAlign: "left",
-    padding: "10px 12px",
+    padding: "8px 9px",
     borderRadius: 10,
     borderWidth: 1,
     borderStyle: "solid",
@@ -30,17 +34,47 @@ const s = stylex.create({
     fontSize: 11,
     fontWeight: 600,
     color: "var(--factory-muted)",
+    flexShrink: 0,
+  },
+  stepTitle: {
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    minWidth: 0,
   },
 });
 
-function stageSummary(stage: StageId, cfg: FactoryConfig): { label: string; enabled: boolean } {
+const INTAKE_SOURCE_LABELS: Record<FactoryConfig["intake"]["source"], string> = {
+  github: "GitHub",
+  jira: "Jira",
+  linear: "Linear",
+};
+
+const ISOLATION_TIER_LABELS: Record<FactoryConfig["workspace"]["isolationTier"], string> = {
+  "local-worktree": "Worktree",
+  "docker-recipe": "Docker",
+  "cloud-recipe": "Cloud VM",
+};
+
+function stageSummary(
+  stage: StageId,
+  cfg: FactoryConfig,
+): { label: string; detail?: string; enabled: boolean } {
   switch (stage) {
     case "intake":
-      return { label: `${cfg.intake.source} · ${cfg.intake.triggerMode}`, enabled: true };
+      return {
+        label: INTAKE_SOURCE_LABELS[cfg.intake.source],
+        detail: `${cfg.intake.source} · ${cfg.intake.triggerMode}`,
+        enabled: true,
+      };
     case "guardrails":
       return { label: cfg.guardrails.fenceUntrustedInput ? "Fenced" : "Unfenced", enabled: true };
     case "workspace":
-      return { label: cfg.workspace.isolationTier, enabled: true };
+      return {
+        label: ISOLATION_TIER_LABELS[cfg.workspace.isolationTier],
+        detail: cfg.workspace.isolationTier,
+        enabled: true,
+      };
     case "triage":
       return { label: cfg.triage.enabled ? cfg.triage.agent : "Off", enabled: cfg.triage.enabled };
     case "implementer":
@@ -78,20 +112,21 @@ export function StageStrip({
             type="button"
             role="tab"
             aria-selected={isActive}
+            title={`${stage.title} — ${info.detail ?? info.label}`}
             onClick={() => onSelect(stage.id)}
             {...stylex.props(s.stepBtn, isActive && s.stepBtnActive)}
           >
             <VStack gap={1}>
-              <HStack justify="between" align="center" gap={1}>
+              <HStack align="center" gap={1}>
                 <span {...stylex.props(s.stepNum)}>0{stage.step}</span>
-                <Badge
-                  label={info.label}
-                  variant={info.enabled ? (isActive ? "info" : "neutral") : "warning"}
-                />
+                <Text weight="semibold" size="sm" xstyle={s.stepTitle}>
+                  {stage.shortTitle}
+                </Text>
               </HStack>
-              <Text weight="semibold" size="sm">
-                {stage.shortTitle}
-              </Text>
+              <Badge
+                label={info.label}
+                variant={info.enabled ? (isActive ? "info" : "neutral") : "warning"}
+              />
             </VStack>
           </button>
         );
