@@ -9,11 +9,25 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { OrcaRun } from "@orca-software-factory/core";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronDown, ChevronRight, FolderOpen, RefreshCw, Square } from "lucide-react";
+import {
+  Activity,
+  Bot,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Factory,
+  FolderOpen,
+  RefreshCw,
+  SkipForward,
+  Square,
+  Timer,
+  Zap,
+} from "lucide-react";
 import { useState } from "react";
 import type { RunGroup } from "../api.ts";
 import { useCancelRun, useOpenRunWorktree } from "../queries.ts";
 import { RunInspector } from "./RunInspector.tsx";
+import { IconBadge, RUN_STAGE_ICONS, getRunStatusIcon } from "./icons.tsx";
 
 const s = stylex.create({
   runItem: {
@@ -80,15 +94,19 @@ export function RunsView({
   return (
     <VStack gap={4}>
       <HStack justify="between" align="center" wrap="wrap" gap={3}>
-        <VStack gap={1}>
-          <Heading level={2}>Factory Runs</Heading>
-          <Text size="sm" color="secondary">
-            Live stage progress, Orca terminal logs, and worktree state across deployed factories.
-          </Text>
-        </VStack>
+        <HStack gap={3} align="center">
+          <IconBadge icon={Activity} />
+          <VStack gap={0}>
+            <Heading level={2}>Factory Runs</Heading>
+            <Text size="sm" color="secondary">
+              Live stage progress, Orca terminal logs, and worktree state across deployed factories.
+            </Text>
+          </VStack>
+        </HStack>
         <HStack gap={3} align="center">
           <Switch
             label="Show skipped prechecks"
+            labelIcon={<SkipForward size={14} />}
             value={showSkipped}
             onChange={(checked) => setShowSkipped(checked)}
           />
@@ -105,6 +123,7 @@ export function RunsView({
       {groups.length === 0 ? (
         <Card padding={6}>
           <EmptyState
+            icon={<Activity size={32} />}
             title="No deployed factories yet"
             description="Apply a factory to Orca from the Fleet tab to see its live runs, stage progress, and terminal logs here."
           />
@@ -120,12 +139,21 @@ export function RunsView({
                 <VStack gap={3}>
                   <HStack justify="between" align="center" wrap="wrap" gap={2}>
                     <HStack gap={2} align="center">
+                      <IconBadge icon={Factory} size="sm" />
                       <Heading level={3}>{g.factoryName}</Heading>
                       {!showSkipped && skippedCount > 0 && (
-                        <Badge label={`${skippedCount} skipped hidden`} variant="neutral" />
+                        <Badge
+                          label={`${skippedCount} skipped hidden`}
+                          icon={<SkipForward size={12} />}
+                          variant="neutral"
+                        />
                       )}
                     </HStack>
-                    <Badge label={`Automation: ${g.automationId}`} variant="neutral" />
+                    <Badge
+                      label={`Automation: ${g.automationId}`}
+                      icon={<Bot size={12} />}
+                      variant="neutral"
+                    />
                   </HStack>
 
                   {g.error ? (
@@ -146,32 +174,53 @@ export function RunsView({
                         const canCancel =
                           run.status.toLowerCase().includes("running") ||
                           run.status.toLowerCase().includes("dispatched");
+                        const RunStatusIcon = getRunStatusIcon(run.status);
+                        const CurrentStageIcon = run.telemetry?.currentStage
+                          ? RUN_STAGE_ICONS[run.telemetry.currentStage]
+                          : null;
 
                         return (
                           <div key={run.id} {...stylex.props(s.runItem)}>
                             <VStack gap={2}>
                               <HStack justify="between" align="center" wrap="wrap" gap={2}>
                                 <HStack gap={2} align="center" wrap="wrap">
-                                  <Badge label={run.status} variant={runBadgeVariant(run.status)} />
+                                  <Badge
+                                    label={run.status}
+                                    icon={<RunStatusIcon size={12} />}
+                                    variant={runBadgeVariant(run.status)}
+                                  />
                                   <Text size="sm" weight="semibold">
                                     {run.runNumber ? `Run #${run.runNumber}` : run.id.slice(0, 8)}
                                   </Text>
-                                  {run.trigger && <Badge label={run.trigger} variant="neutral" />}
-                                  {run.telemetry?.currentStage && (
+                                  {run.trigger && (
+                                    <Badge
+                                      label={run.trigger}
+                                      icon={<Zap size={11} />}
+                                      variant="neutral"
+                                    />
+                                  )}
+                                  {run.telemetry?.currentStage && CurrentStageIcon && (
                                     <Badge
                                       label={`Stage: ${run.telemetry.currentStage}`}
+                                      icon={<CurrentStageIcon size={12} />}
                                       variant="info"
                                     />
                                   )}
                                   {run.startedAt && (
-                                    <Text size="sm" color="secondary">
-                                      {new Date(run.startedAt).toLocaleString()}
-                                    </Text>
+                                    <HStack gap={1} align="center">
+                                      <Clock size={12} />
+                                      <Text size="sm" color="secondary">
+                                        {new Date(run.startedAt).toLocaleString()}
+                                      </Text>
+                                    </HStack>
                                   )}
                                   {duration && (
-                                    <Text size="sm" color="secondary">
-                                      ({duration})
-                                    </Text>
+                                    <HStack gap={1} align="center">
+                                      <Timer size={12} />
+                                      <Text size="sm" color="secondary">
+                                        {duration}
+                                      </Text>
+                                    </HStack>
                                   )}
                                 </HStack>
 

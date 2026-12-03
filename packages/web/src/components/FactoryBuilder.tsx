@@ -12,7 +12,19 @@ import {
   type StageId,
   factoryConfigSchema,
 } from "@orca-software-factory/core/schema";
-import { ArrowLeft, Download, Play, Rocket, Save, Terminal, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Download,
+  FileCode2,
+  FolderGit2,
+  Play,
+  Rocket,
+  Save,
+  ScrollText,
+  Search,
+  Terminal,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { type CompiledPreview, type DiscoveryData, api } from "../api.ts";
 import {
@@ -24,6 +36,7 @@ import {
 } from "../queries.ts";
 import { StageEditorPanels } from "./StageEditorPanels.tsx";
 import { StageStrip } from "./StageStrip.tsx";
+import { SYNC_STATUS_ICONS } from "./icons.tsx";
 
 const STATUS_BADGE: Record<
   FactoryRecord["status"],
@@ -60,6 +73,7 @@ export function FactoryBuilder({
   const validation = factoryConfigSchema.safeParse(draft);
   const isDirty = JSON.stringify(draft) !== JSON.stringify(record.config);
   const badge = STATUS_BADGE[record.status];
+  const StatusIcon = SYNC_STATUS_ICONS[record.status];
 
   const handleSave = () => {
     if (!validation.success) {
@@ -130,8 +144,10 @@ export function FactoryBuilder({
         <HStack gap={2} align="center" wrap="wrap">
           <Button label="Fleet" icon={<ArrowLeft size={16} />} variant="ghost" onClick={onBack} />
           <Heading level={2}>{draft.name}</Heading>
-          <Badge label={badge.label} variant={badge.variant} />
-          {record.hasRepoFile && <Badge label=".orca-factory.yaml" variant="neutral" />}
+          <Badge label={badge.label} icon={<StatusIcon size={12} />} variant={badge.variant} />
+          {record.hasRepoFile && (
+            <Badge label=".orca-factory.yaml" icon={<FileCode2 size={12} />} variant="neutral" />
+          )}
         </HStack>
 
         <HStack gap={2} wrap="wrap">
@@ -200,10 +216,13 @@ export function FactoryBuilder({
       />
 
       <HStack justify="between" align="center">
-        <Text size="sm" color="secondary">
-          Repo selector: {draft.repo.orcaSelector}
-          {draft.repo.localPath ? ` · ${draft.repo.localPath}` : ""}
-        </Text>
+        <HStack gap={1} align="center">
+          <FolderGit2 size={14} />
+          <Text size="sm" color="secondary">
+            Repo selector: {draft.repo.orcaSelector}
+            {draft.repo.localPath ? ` · ${draft.repo.localPath}` : ""}
+          </Text>
+        </HStack>
         <Button
           label="Delete Factory"
           icon={<Trash2 size={14} />}
@@ -221,29 +240,39 @@ export function FactoryBuilder({
               <Banner status="warning" title={preview.warnings.join(" | ")} />
             )}
             <VStack gap={1}>
-              <Text weight="semibold" size="sm">
-                Orca CLI Command
-              </Text>
+              <HStack gap={1} align="center">
+                <Terminal size={14} />
+                <Text weight="semibold" size="sm">
+                  Orca CLI Command
+                </Text>
+              </HStack>
               <pre className="factory-code">{preview.shellPreview}</pre>
             </VStack>
             {preview.precheckCommand && (
               <VStack gap={1}>
-                <Text weight="semibold" size="sm">
-                  Precheck Command
-                </Text>
+                <HStack gap={1} align="center">
+                  <Search size={14} />
+                  <Text weight="semibold" size="sm">
+                    Precheck Command
+                  </Text>
+                </HStack>
                 <pre className="factory-code">{preview.precheckCommand}</pre>
               </VStack>
             )}
             <VStack gap={1}>
-              <Text weight="semibold" size="sm">
-                Compiled 9-Stage Prompt
-              </Text>
+              <HStack gap={1} align="center">
+                <ScrollText size={14} />
+                <Text weight="semibold" size="sm">
+                  Compiled 9-Stage Prompt
+                </Text>
+              </HStack>
               <pre className="factory-code">{preview.prompt}</pre>
             </VStack>
             <HStack justify="end" gap={2}>
               <Button label="Close" variant="secondary" onClick={() => setPreview(null)} />
               <Button
                 label="Apply to Orca"
+                icon={<Rocket size={15} />}
                 variant="primary"
                 isLoading={applyMutation.isPending}
                 onClick={() => {

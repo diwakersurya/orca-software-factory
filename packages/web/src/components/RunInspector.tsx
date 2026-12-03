@@ -5,9 +5,29 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { FactoryStageId, OrcaRun, StageRunStatus } from "@orca-software-factory/core";
 import * as stylex from "@stylexjs/stylex";
-import { Copy, ExternalLink, FolderOpen, GitBranch, Link2, RefreshCw, Terminal } from "lucide-react";
+import {
+  CheckCircle2,
+  CircleDashed,
+  CircleDot,
+  ClipboardCheck,
+  Copy,
+  ExternalLink,
+  FolderOpen,
+  GitBranch,
+  GitPullRequest,
+  Layers,
+  Link2,
+  Monitor,
+  RefreshCw,
+  ScrollText,
+  Search,
+  Terminal,
+  Timer,
+  XCircle,
+} from "lucide-react";
 import { useState } from "react";
 import { useOpenRunWorktree, useRunTerminal, useRunWorktree } from "../queries.ts";
+import { RUN_STAGE_ICONS, STAGE_RUN_STATUS_ICONS } from "./icons.tsx";
 
 const STAGE_META: Array<{ id: FactoryStageId; num: string; label: string }> = [
   { id: "intake", num: "01", label: "Intake" },
@@ -99,6 +119,22 @@ const s = stylex.create({
     fontSize: 11,
     fontWeight: 600,
     color: "var(--factory-muted)",
+    flexShrink: 0,
+  },
+  stageLabel: {
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    minWidth: 0,
+  },
+  stageIcon: {
+    color: "var(--factory-muted)",
+    display: "inline-flex",
+    alignItems: "center",
+    flexShrink: 0,
+  },
+  stageIconRunning: {
+    color: "var(--factory-accent)",
   },
 });
 
@@ -166,11 +202,16 @@ export function RunInspector({
         <VStack gap={2}>
           <HStack justify="between" align="center" wrap="wrap" gap={2}>
             <HStack gap={2} align="center">
+              <Layers size={14} />
               <Text size="sm" weight="semibold">
                 Pipeline Stages
               </Text>
               {run.telemetry?.issueRef && (
-                <Badge label={`Issue ${run.telemetry.issueRef}`} variant="info" />
+                <Badge
+                  label={`Issue ${run.telemetry.issueRef}`}
+                  icon={<CircleDot size={12} />}
+                  variant="info"
+                />
               )}
               {run.telemetry?.prUrl && (
                 <a
@@ -179,7 +220,7 @@ export function RunInspector({
                   rel="noreferrer"
                   {...stylex.props(s.link)}
                 >
-                  Open PR <ExternalLink size={12} />
+                  <GitPullRequest size={13} /> Open PR <ExternalLink size={12} />
                 </a>
               )}
             </HStack>
@@ -194,6 +235,8 @@ export function RunInspector({
             {STAGE_META.map((stage) => {
               const state = run.telemetry?.stages[stage.id];
               const status: StageRunStatus = state?.status ?? "pending";
+              const StageIcon = RUN_STAGE_ICONS[stage.id];
+              const StatusIcon = STAGE_RUN_STATUS_ICONS[status];
               return (
                 <div
                   key={stage.id}
@@ -205,12 +248,24 @@ export function RunInspector({
                 >
                   <VStack gap={1}>
                     <HStack justify="between" align="center" gap={1}>
+                      <span
+                        {...stylex.props(
+                          s.stageIcon,
+                          status === "running" && s.stageIconRunning,
+                        )}
+                      >
+                        <StageIcon size={13} />
+                      </span>
                       <span {...stylex.props(s.stageNum)}>{stage.num}</span>
-                      <Badge label={status} variant={stageBadgeVariant(status)} />
                     </HStack>
-                    <Text size="sm" weight="semibold">
+                    <Text size="sm" weight="semibold" xstyle={s.stageLabel}>
                       {stage.label}
                     </Text>
+                    <Badge
+                      label={status}
+                      icon={<StatusIcon size={11} />}
+                      variant={stageBadgeVariant(status)}
+                    />
                   </VStack>
                 </div>
               );
@@ -221,13 +276,16 @@ export function RunInspector({
         {/* Summary & Errors */}
         {(run.summary || run.error) && (
           <VStack gap={1}>
-            <Text size="sm" weight="semibold">
-              Run Outcome
-            </Text>
+            <HStack gap={1} align="center">
+              <ClipboardCheck size={14} />
+              <Text size="sm" weight="semibold">
+                Run Outcome
+              </Text>
+            </HStack>
             {run.summary && <Text size="sm">{run.summary}</Text>}
             {run.error && (
               <HStack gap={2} align="center">
-                <Badge label="Error" variant="error" />
+                <Badge label="Error" icon={<XCircle size={12} />} variant="error" />
                 <Text size="sm" color="primary">
                   {run.error}
                 </Text>
@@ -240,16 +298,27 @@ export function RunInspector({
         {run.precheckResult && (
           <VStack gap={2}>
             <HStack gap={2} align="center" wrap="wrap">
+              <Search size={14} />
               <Text size="sm" weight="semibold">
                 Precheck Result
               </Text>
               <Badge
                 label={`exit ${run.precheckResult.exitCode ?? "?"}`}
+                icon={
+                  run.precheckResult.exitCode === 0 ? (
+                    <CheckCircle2 size={12} />
+                  ) : (
+                    <CircleDashed size={12} />
+                  )
+                }
                 variant={run.precheckResult.exitCode === 0 ? "success" : "neutral"}
               />
-              <Text size="sm" color="secondary">
-                {run.precheckResult.durationMs}ms
-              </Text>
+              <HStack gap={1} align="center">
+                <Timer size={12} />
+                <Text size="sm" color="secondary">
+                  {run.precheckResult.durationMs}ms
+                </Text>
+              </HStack>
             </HStack>
             <pre {...stylex.props(s.compactPre)}>{run.precheckResult.command}</pre>
             {(run.precheckResult.stdout || run.precheckResult.stderr) && (
@@ -345,6 +414,7 @@ export function RunInspector({
               <HStack gap={2} align="center">
                 <Button
                   label={screenMode ? "Stream Log" : "Rendered Screen"}
+                  icon={screenMode ? <ScrollText size={13} /> : <Monitor size={13} />}
                   size="sm"
                   variant="ghost"
                   onClick={() => setScreenMode((v) => !v)}

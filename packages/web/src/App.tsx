@@ -5,7 +5,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
-import { Factory } from "lucide-react";
+import { Activity, Factory, Layers, LayoutTemplate, Stethoscope } from "lucide-react";
 import { useState } from "react";
 import { BlueprintsView } from "./components/BlueprintsView.tsx";
 import { DoctorView } from "./components/DoctorView.tsx";
@@ -75,10 +75,10 @@ export function App() {
               setTab(val as NavTab);
             }}
           >
-            <SegmentedControlItem value="fleet" label="Fleet" />
-            <SegmentedControlItem value="blueprints" label="Blueprints" />
-            <SegmentedControlItem value="runs" label="Runs" />
-            <SegmentedControlItem value="doctor" label="Doctor" />
+            <SegmentedControlItem value="fleet" label="Fleet" icon={<Layers size={15} />} />
+            <SegmentedControlItem value="blueprints" label="Blueprints" icon={<LayoutTemplate size={15} />} />
+            <SegmentedControlItem value="runs" label="Runs" icon={<Activity size={15} />} />
+            <SegmentedControlItem value="doctor" label="Doctor" icon={<Stethoscope size={15} />} />
           </SegmentedControl>
         </TopNav>
       }
