@@ -1,0 +1,3 @@
+# Compiles StyleX in the web app when the server bundles packages/web/src/index.html.
+[serve.static]
+plugins = ["./stylex.plugin.ts"]

@@ -1,0 +1,8 @@
+{
+  "name": "Orca Software Factory",
+  "short_name": "Orca Factory",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#121212",
+  "theme_color": "#121212"
+}
