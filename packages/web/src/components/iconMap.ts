@@ -20,6 +20,7 @@ import {
   FolderGit2,
   GitMerge,
   GitPullRequest,
+  Globe,
   Inbox,
   Kanban,
   LayoutTemplate,
@@ -32,6 +33,7 @@ import {
   Radio,
   ScanEye,
   ScanSearch,
+  Server,
   ShieldCheck,
   SignalHigh,
   SignalLow,
@@ -102,6 +104,15 @@ export const EFFORT_ICONS: Record<FactoryConfig["implementer"]["effort"], Lucide
 export const MERGE_POLICY_ICONS: Record<FactoryConfig["publishing"]["mergePolicy"], LucideIcon> = {
   human: UserCheck,
   auto_when_green: GitMerge,
+};
+
+export const PREVIEW_MODE_ICONS: Record<
+  FactoryConfig["publishing"]["preview"]["mode"],
+  LucideIcon
+> = {
+  "local-static": Globe,
+  "custom-command": Terminal,
+  "local-server": Server,
 };
 
 export const SYNC_STATUS_ICONS: Record<FactoryRecord["status"], LucideIcon> = {

@@ -67,6 +67,7 @@ export interface OrcaRun {
   precheckResult?: OrcaRunPrecheckResult;
   usage?: OrcaRunUsage;
   telemetry?: RunStageTelemetry | null;
+  previewUrl?: string;
 }
 
 export interface OrcaTerminalReadResult {

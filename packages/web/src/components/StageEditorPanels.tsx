@@ -34,11 +34,13 @@ import {
   Files,
   FolderGit2,
   FolderLock,
+  FolderOutput,
   GitBranch,
   GitBranchPlus,
   GitMerge,
   GitPullRequestDraft,
   Globe,
+  HeartPulse,
   HelpCircle,
   Kanban,
   Link,
@@ -53,6 +55,7 @@ import {
   Plug,
   Plus,
   Radar,
+  Regex,
   Repeat,
   RotateCcw,
   ScanEye,
@@ -69,6 +72,7 @@ import {
   Timer,
   Trash2,
   Type,
+  UserCheck,
   Users,
   Wrench,
   Zap,
@@ -80,6 +84,7 @@ import {
   ISOLATION_TIER_ICONS,
   IconBadge,
   MERGE_POLICY_ICONS,
+  PREVIEW_MODE_ICONS,
   SETUP_POLICY_ICONS,
   STAGE_ICONS,
   TRIGGER_MODE_ICONS,
@@ -144,6 +149,17 @@ const MERGE_POLICY_OPTIONS = (
   ] as const
 ).map((opt) => {
   const OptIcon = MERGE_POLICY_ICONS[opt.value];
+  return { ...opt, icon: <OptIcon size={15} /> };
+});
+
+const PREVIEW_MODE_OPTIONS = (
+  [
+    { value: "local-static", label: "Local static build (served by Orca Factory)" },
+    { value: "custom-command", label: "Custom deploy / tunnel command (extract URL from stdout)" },
+    { value: "local-server", label: "Local preview server (run dev/preview server)" },
+  ] as const
+).map((opt) => {
+  const OptIcon = PREVIEW_MODE_ICONS[opt.value];
   return { ...opt, icon: <OptIcon size={15} /> };
 });
 
@@ -736,6 +752,27 @@ export function StageEditorPanels({
             }
           />
           <Switch
+            label="Auto-resume when user replies in GitHub issue comments"
+            labelIcon={<MessageSquareReply size={15} />}
+            value={config.triage.autoResumeOnReply}
+            isDisabled={
+              !config.triage.enabled ||
+              (!config.triage.commentOnAmbiguous && !config.triage.alwaysAskBeforeImplement)
+            }
+            onChange={(autoResumeOnReply) =>
+              onChange({ ...config, triage: { ...config.triage, autoResumeOnReply } })
+            }
+          />
+          <Switch
+            label="Always post a plan & clarification comment and wait for feedback before implementing"
+            labelIcon={<UserCheck size={15} />}
+            value={config.triage.alwaysAskBeforeImplement}
+            isDisabled={!config.triage.enabled}
+            onChange={(alwaysAskBeforeImplement) =>
+              onChange({ ...config, triage: { ...config.triage, alwaysAskBeforeImplement } })
+            }
+          />
+          <Switch
             label="Require explicit acceptance criteria before coding"
             labelIcon={<ListChecks size={15} />}
             value={config.triage.requireAcceptanceCriteria}
@@ -1208,6 +1245,217 @@ export function StageEditorPanels({
               })
             }
           />
+
+          <Card padding={3}>
+            <VStack gap={3}>
+              <HStack justify="between" align="center" wrap="wrap" gap={2}>
+                <HStack gap={2} align="center">
+                  <IconBadge icon={Globe} size="sm" tone="neutral" />
+                  <Text weight="semibold">Preview URL</Text>
+                  {config.publishing.preview.enabled && (
+                    <Badge
+                      label={config.publishing.preview.required ? "Required" : "Optional"}
+                      icon={<ShieldCheck size={12} />}
+                      variant={config.publishing.preview.required ? "warning" : "info"}
+                    />
+                  )}
+                </HStack>
+                <Switch
+                  label="Build & attach preview URL"
+                  labelIcon={<Globe size={15} />}
+                  value={config.publishing.preview.enabled}
+                  onChange={(enabled) =>
+                    onChange({
+                      ...config,
+                      publishing: {
+                        ...config.publishing,
+                        preview: { ...config.publishing.preview, enabled },
+                      },
+                    })
+                  }
+                />
+              </HStack>
+
+              {config.publishing.preview.enabled && (
+                <VStack gap={3}>
+                  <Selector
+                    label="Preview hosting mode"
+                    options={PREVIEW_MODE_OPTIONS}
+                    value={config.publishing.preview.mode}
+                    onChange={(v) =>
+                      v &&
+                      onChange({
+                        ...config,
+                        publishing: {
+                          ...config.publishing,
+                          preview: {
+                            ...config.publishing.preview,
+                            mode: v as FactoryConfig["publishing"]["preview"]["mode"],
+                          },
+                        },
+                      })
+                    }
+                  />
+
+                  <Switch
+                    label="Require preview build to succeed before opening PR"
+                    labelIcon={<ShieldCheck size={15} />}
+                    value={config.publishing.preview.required}
+                    onChange={(required) =>
+                      onChange({
+                        ...config,
+                        publishing: {
+                          ...config.publishing,
+                          preview: { ...config.publishing.preview, required },
+                        },
+                      })
+                    }
+                  />
+
+                  {config.publishing.preview.mode === "local-static" && (
+                    <>
+                      <HStack gap={3} wrap="wrap">
+                        <TextInput
+                          label="Build command"
+                          startIcon={<Terminal size={15} />}
+                          value={config.publishing.preview.buildCommand}
+                          onChange={(buildCommand) =>
+                            onChange({
+                              ...config,
+                              publishing: {
+                                ...config.publishing,
+                                preview: { ...config.publishing.preview, buildCommand },
+                              },
+                            })
+                          }
+                          placeholder="npm run build"
+                        />
+                        <TextInput
+                          label="Output directory"
+                          startIcon={<FolderOutput size={15} />}
+                          value={config.publishing.preview.outputDir}
+                          onChange={(outputDir) =>
+                            onChange({
+                              ...config,
+                              publishing: {
+                                ...config.publishing,
+                                preview: { ...config.publishing.preview, outputDir },
+                              },
+                            })
+                          }
+                          placeholder="dist"
+                        />
+                        <TextInput
+                          label="Factory server base URL"
+                          startIcon={<Link size={15} />}
+                          value={config.publishing.preview.baseUrl}
+                          onChange={(baseUrl) =>
+                            onChange({
+                              ...config,
+                              publishing: {
+                                ...config.publishing,
+                                preview: { ...config.publishing.preview, baseUrl },
+                              },
+                            })
+                          }
+                          placeholder="http://127.0.0.1:4820"
+                        />
+                      </HStack>
+                      <Banner
+                        status="info"
+                        title="Static builds are snapshotted into ~/.orca-factory/previews/<run-id>/ and served at /previews/<run-id>/ (also reachable over Tailscale) so previews survive worktree cleanup."
+                      />
+                    </>
+                  )}
+
+                  {config.publishing.preview.mode === "custom-command" && (
+                    <HStack gap={3} wrap="wrap">
+                      <TextInput
+                        label="Deploy / preview command"
+                        startIcon={<Terminal size={15} />}
+                        value={config.publishing.preview.deployCommand}
+                        onChange={(deployCommand) =>
+                          onChange({
+                            ...config,
+                            publishing: {
+                              ...config.publishing,
+                              preview: { ...config.publishing.preview, deployCommand },
+                            },
+                          })
+                        }
+                        placeholder="npx wrangler pages deploy dist"
+                      />
+                      <TextInput
+                        label="URL extraction regex"
+                        startIcon={<Regex size={15} />}
+                        value={config.publishing.preview.urlPattern}
+                        onChange={(urlPattern) =>
+                          onChange({
+                            ...config,
+                            publishing: {
+                              ...config.publishing,
+                              preview: { ...config.publishing.preview, urlPattern },
+                            },
+                          })
+                        }
+                        placeholder="https?://[^\s&quot;'&lt;&gt;]+"
+                      />
+                    </HStack>
+                  )}
+
+                  {config.publishing.preview.mode === "local-server" && (
+                    <HStack gap={3} wrap="wrap">
+                      <TextInput
+                        label="Server start command"
+                        startIcon={<Terminal size={15} />}
+                        value={config.publishing.preview.startCommand}
+                        onChange={(startCommand) =>
+                          onChange({
+                            ...config,
+                            publishing: {
+                              ...config.publishing,
+                              preview: { ...config.publishing.preview, startCommand },
+                            },
+                          })
+                        }
+                        placeholder="npm run dev"
+                      />
+                      <TextInput
+                        label="Preview server URL"
+                        startIcon={<Link size={15} />}
+                        value={config.publishing.preview.serverUrl}
+                        onChange={(serverUrl) =>
+                          onChange({
+                            ...config,
+                            publishing: {
+                              ...config.publishing,
+                              preview: { ...config.publishing.preview, serverUrl },
+                            },
+                          })
+                        }
+                        placeholder="http://127.0.0.1:3000"
+                      />
+                      <TextInput
+                        label="Health check path"
+                        startIcon={<HeartPulse size={15} />}
+                        value={config.publishing.preview.healthCheckPath}
+                        onChange={(healthCheckPath) =>
+                          onChange({
+                            ...config,
+                            publishing: {
+                              ...config.publishing,
+                              preview: { ...config.publishing.preview, healthCheckPath },
+                            },
+                          })
+                        }
+                        placeholder="/"
+                      />
+                    </HStack>
+                  )}
+                </VStack>
+              )}
+            </VStack>
+          </Card>
         </VStack>
       </Card>
     );

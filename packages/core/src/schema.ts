@@ -10,6 +10,21 @@ export const intakeSourceSchema = z.enum(["github", "jira", "linear"]);
 export const triggerModeSchema = z.enum(["precheck", "bot_event", "webhook"]);
 export const setupPolicySchema = z.enum(["run", "skip", "inherit"]);
 export const mergePolicySchema = z.enum(["human", "auto_when_green"]);
+export const previewModeSchema = z.enum(["local-static", "custom-command", "local-server"]);
+
+export const previewConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  mode: previewModeSchema.default("local-static"),
+  required: z.boolean().default(false),
+  buildCommand: z.string().default("npm run build"),
+  outputDir: z.string().default("dist"),
+  baseUrl: z.string().default("http://127.0.0.1:4820"),
+  deployCommand: z.string().default(""),
+  urlPattern: z.string().default("https?://[^\\s\"'<>]+"),
+  startCommand: z.string().default("npm run dev"),
+  serverUrl: z.string().default("http://127.0.0.1:3000"),
+  healthCheckPath: z.string().default("/"),
+});
 
 export const verificationCommandSchema = z.object({
   name: z.string().min(1, "Check name is required"),
@@ -95,6 +110,8 @@ export const factoryConfigSchema = z.object({
     model: z.string().default(""),
     effort: effortSchema.default("medium"),
     commentOnAmbiguous: z.boolean().default(true),
+    autoResumeOnReply: z.boolean().default(true),
+    alwaysAskBeforeImplement: z.boolean().default(false),
     requireAcceptanceCriteria: z.boolean().default(false),
     customInstructions: z.string().default(""),
   }),
@@ -153,6 +170,7 @@ export const factoryConfigSchema = z.object({
     reviewers: z.array(z.string()).default([]),
     prLabels: z.array(z.string()).default(["factory-pr"]),
     mergePolicy: mergePolicySchema.default("human"),
+    preview: previewConfigSchema.prefault({}),
   }),
 
   // Stage 9: Post-PR CI & Review Watch
@@ -246,7 +264,7 @@ export const FACTORY_STAGES: readonly StageMeta[] = [
     step: 8,
     title: "Publishing & PR Policy",
     shortTitle: "Publish",
-    description: "Draft vs ready PR, templates, labels, reviewers, and merge gate.",
+    description: "Draft vs ready PR, preview URLs, templates, labels, reviewers, and merge gate.",
   },
   {
     id: "prWatch",

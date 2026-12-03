@@ -15,8 +15,10 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  ExternalLink,
   Factory,
   FolderOpen,
+  Globe,
   RefreshCw,
   SkipForward,
   Square,
@@ -25,6 +27,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import type { RunGroup } from "../api.ts";
+import { resolveClientUrl } from "../previewUrl.ts";
 import { useCancelRun, useOpenRunWorktree } from "../queries.ts";
 import { RunInspector } from "./RunInspector.tsx";
 import { IconBadge, RUN_STAGE_ICONS, getRunStatusIcon } from "./icons.tsx";
@@ -43,6 +46,18 @@ const s = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     maxWidth: 560,
+  },
+  previewLink: {
+    color: "var(--factory-accent)",
+    textDecoration: "none",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    fontSize: 13,
+    fontWeight: 500,
+    padding: "4px 8px",
+    borderRadius: 6,
+    backgroundColor: "var(--factory-accent-soft)",
   },
 });
 
@@ -178,6 +193,9 @@ export function RunsView({
                         const CurrentStageIcon = run.telemetry?.currentStage
                           ? RUN_STAGE_ICONS[run.telemetry.currentStage]
                           : null;
+                        const previewHref = resolveClientUrl(
+                          run.previewUrl ?? run.telemetry?.previewUrl,
+                        );
 
                         return (
                           <div key={run.id} {...stylex.props(s.runItem)}>
@@ -225,6 +243,16 @@ export function RunsView({
                                 </HStack>
 
                                 <HStack gap={2} align="center">
+                                  {previewHref && (
+                                    <a
+                                      href={previewHref}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      {...stylex.props(s.previewLink)}
+                                    >
+                                      <Globe size={13} /> Preview <ExternalLink size={11} />
+                                    </a>
+                                  )}
                                   {run.workspaceId && (
                                     <Button
                                       label="Open in Orca"

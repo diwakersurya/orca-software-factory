@@ -1,16 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   BUILTIN_BLUEPRINTS,
+  CLARIFICATION_MARKER,
   FactoryStore,
   OrcaAdapter,
   applyInstalledAgentDefaults,
+  buildNeedsInfoPrecheckNodeScript,
   compileFactory,
   createDefaultFactory,
+  deletePreview,
+  factoryConfigSchema,
+  findResumableIssues,
+  hasClarificationReply,
+  hasLocalPreview,
+  listPreviews,
   parseGitHubRemote,
   parseTelemetryJsonl,
+  publishStaticPreview,
+  resolvePreviewFile,
+  sanitizePreviewUrl,
 } from "./index.ts";
 
 describe("orca-software-factory core", () => {
@@ -253,5 +264,262 @@ describe("orca-software-factory core", () => {
     expect(termRes.ok).toBe(true);
     expect(termRes.status).toBe("exited");
     expect(termRes.lines).toEqual(["$ bun test", "5 pass"]);
+  });
+
+  test("preserves backward compatibility for legacy configs missing preview and triage loop fields", () => {
+    const legacy = {
+      version: 1,
+      id: "legacy-repo",
+      name: "Legacy Repo",
+      enabled: true,
+      repo: { orcaSelector: "name:legacy", localPath: "", github: "acme/legacy", defaultBaseBranch: "main" },
+      intake: { github: { labels: {} }, jira: { transitions: {} }, authors: {} },
+      guardrails: {},
+      workspace: {},
+      triage: { enabled: true, agent: "claude", commentOnAmbiguous: true },
+      implementer: {},
+      verification: { holdouts: {}, browserQa: {} },
+      review: {},
+      publishing: { draftPr: true },
+      prWatch: {},
+    };
+    const parsed = factoryConfigSchema.parse(legacy);
+    expect(parsed.publishing.preview.enabled).toBe(false);
+    expect(parsed.publishing.preview.mode).toBe("local-static");
+    expect(parsed.publishing.preview.required).toBe(false);
+    expect(parsed.triage.autoResumeOnReply).toBe(true);
+    expect(parsed.triage.alwaysAskBeforeImplement).toBe(false);
+  });
+
+  test("compiles preview URL instructions for local-static, custom-command, and local-server modes", () => {
+    const base = createDefaultFactory({
+      id: "web-app",
+      name: "Web App",
+      orcaSelector: "name:web-app",
+      github: "acme/web-app",
+    });
+
+    // Mode 1: local-static (optional, strips trailing slash from outputDir for BSD cp -R)
+    base.publishing.preview.enabled = true;
+    base.publishing.preview.mode = "local-static";
+    base.publishing.preview.required = false;
+    base.publishing.preview.buildCommand = "bun run build";
+    base.publishing.preview.outputDir = "dist/";
+    base.publishing.preview.baseUrl = "https://factory.tailnet.ts.net/";
+    const staticCompiled = compileFactory(base);
+    expect(staticCompiled.prompt).toContain("Preview URL (local-static, OPTIONAL)");
+    expect(staticCompiled.prompt).toContain("bun run build");
+    expect(staticCompiled.prompt).toContain("cp -R dist ");
+    expect(staticCompiled.prompt).toContain("~/.orca-factory/previews");
+    expect(staticCompiled.prompt).toContain("https://factory.tailnet.ts.net/previews/$(basename \"$PWD\")/");
+    expect(staticCompiled.prompt).toContain("Preview is OPTIONAL (non-blocking)");
+    expect(staticCompiled.prompt).toContain('"previewUrl":"<url>"');
+    expect(staticCompiled.warnings).toHaveLength(0);
+
+    // Mode 2: custom-command (required + warning when deployCommand empty)
+    base.publishing.preview.mode = "custom-command";
+    base.publishing.preview.required = true;
+    base.publishing.preview.deployCommand = "";
+    const missingCmd = compileFactory(base);
+    expect(missingCmd.warnings.some((w) => w.includes("deploy/preview command"))).toBe(true);
+
+    base.publishing.preview.deployCommand = "npx wrangler pages deploy dist";
+    const customCompiled = compileFactory(base);
+    expect(customCompiled.prompt).toContain("Preview URL (custom-command, REQUIRED)");
+    expect(customCompiled.prompt).toContain("npx wrangler pages deploy dist");
+    expect(customCompiled.prompt).toContain("Preview is REQUIRED");
+    expect(customCompiled.warnings).toHaveLength(0);
+
+    // Mode 3: local-server
+    base.publishing.preview.mode = "local-server";
+    base.publishing.preview.startCommand = "bun run serve";
+    base.publishing.preview.serverUrl = "http://127.0.0.1:4173";
+    base.publishing.preview.healthCheckPath = "/health";
+    const serverCompiled = compileFactory(base);
+    expect(serverCompiled.prompt).toContain("Preview URL (local-server, REQUIRED)");
+    expect(serverCompiled.prompt).toContain("bun run serve");
+    expect(serverCompiled.prompt).toContain("http://127.0.0.1:4173/health");
+    expect(serverCompiled.warnings).toHaveLength(0);
+  });
+
+  test("publishes static previews safely and blocks traversal and symlink escape", async () => {
+    const rootDir = await mkdtemp(join(tmpdir(), "orca-preview-root-"));
+    const buildDir = await mkdtemp(join(tmpdir(), "orca-preview-dist-"));
+    const outsideDir = await mkdtemp(join(tmpdir(), "orca-preview-outside-"));
+    try {
+      await writeFile(join(buildDir, "index.html"), "<h1>Preview</h1>", "utf8");
+      await mkdir(join(buildDir, "assets"), { recursive: true });
+      await writeFile(join(buildDir, "assets", "app.js"), "console.log('ok');", "utf8");
+      await writeFile(join(outsideDir, "secret.txt"), "top-secret", "utf8");
+      await symlink(join(outsideDir, "secret.txt"), join(buildDir, "escape.txt"));
+
+      const published = await publishStaticPreview({
+        sourceDir: buildDir,
+        previewId: "run-42",
+        rootDir,
+        baseUrl: "http://127.0.0.1:4820",
+        issueRef: "#5",
+      });
+      expect(published.url).toBe("http://127.0.0.1:4820/previews/run-42/");
+      expect(hasLocalPreview("run-42", rootDir)).toBe(true);
+
+      // Valid static files & SPA fallback
+      expect(await resolvePreviewFile("run-42", "", rootDir)).toContain("index.html");
+      expect(await resolvePreviewFile("run-42", "assets/app.js", rootDir)).toContain("app.js");
+      expect(await resolvePreviewFile("run-42", "dashboard/settings", rootDir)).toContain("index.html");
+
+      // Traversal & symlink escapes must be blocked
+      expect(await resolvePreviewFile("run-42", "../secret.txt", rootDir)).toBeNull();
+      expect(await resolvePreviewFile("run-42", "%2e%2e/secret.txt", rootDir)).toBeNull();
+      expect(await resolvePreviewFile("../run-42", "index.html", rootDir)).toBeNull();
+      expect(await resolvePreviewFile("run-42", "escape.txt", rootDir)).toBeNull();
+      expect(await resolvePreviewFile("run-42", "missing.js", rootDir)).toBeNull();
+
+      // Symlinked preview root directory must also be blocked
+      await symlink(outsideDir, join(rootDir, "previews", "root-symlink"));
+      expect(hasLocalPreview("root-symlink", rootDir)).toBe(false);
+      expect(await resolvePreviewFile("root-symlink", "secret.txt", rootDir)).toBeNull();
+      expect(await deletePreview("root-symlink", rootDir)).toBe(false);
+
+      // Unsafe IDs and metadata sidecar files must not match hasLocalPreview or deletePreview
+      expect(hasLocalPreview("../run-42", rootDir)).toBe(false);
+      expect(hasLocalPreview("run-42.meta.json", rootDir)).toBe(false);
+      expect(await deletePreview("run-42.meta.json", rootDir)).toBe(false);
+
+      const listed = await listPreviews(rootDir);
+      expect(listed).toHaveLength(1);
+      expect(listed[0]?.previewId).toBe("run-42");
+      expect(listed[0]?.issueRef).toBe("#5");
+
+      expect(await deletePreview("run-42", rootDir)).toBe(true);
+      expect(hasLocalPreview("run-42", rootDir)).toBe(false);
+    } finally {
+      await rm(rootDir, { recursive: true, force: true });
+      await rm(buildDir, { recursive: true, force: true });
+      await rm(outsideDir, { recursive: true, force: true });
+    }
+  });
+
+  test("parses previewUrl in telemetry and rejects unsafe URL schemes", () => {
+    const raw = [
+      JSON.stringify({
+        stage: "publish",
+        status: "done",
+        prUrl: "https://github.com/acme/repo/pull/9",
+        previewUrl: "http://127.0.0.1:4820/previews/run-9/",
+        ts: "2026-12-03T08:00:00Z",
+      }),
+      JSON.stringify({
+        stage: "publish",
+        status: "done",
+        prUrl: "javascript:alert(1)",
+        previewUrl: "javascript:alert(2)",
+        ts: "2026-12-03T08:01:00Z",
+      }),
+    ].join("\n");
+
+    const telemetry = parseTelemetryJsonl(raw);
+    expect(telemetry?.prUrl).toBe("https://github.com/acme/repo/pull/9");
+    expect(telemetry?.previewUrl).toBe("http://127.0.0.1:4820/previews/run-9/");
+    expect(sanitizePreviewUrl("javascript:alert(1)")).toBeUndefined();
+    expect(sanitizePreviewUrl("data:text/html,<h1>x</h1>")).toBeUndefined();
+    expect(sanitizePreviewUrl("/previews/run-9/")).toBe("/previews/run-9/");
+    expect(sanitizePreviewUrl("/previews/../etc/passwd")).toBeUndefined();
+    expect(sanitizePreviewUrl("/previews/%2e%2e/etc/passwd")).toBeUndefined();
+  });
+
+  test("detects clarification replies and compiles auto-resume precheck and always-ask gate", () => {
+    // Same-author clarification loop (common in personal repos)
+    expect(hasClarificationReply([])).toBe(false);
+    expect(
+      hasClarificationReply([
+        { body: `${CLARIFICATION_MARKER}\n1. Which hosting mode?`, author: { login: "owner" } },
+      ]),
+    ).toBe(false);
+    expect(
+      hasClarificationReply([
+        { body: `${CLARIFICATION_MARKER}\n1. Which hosting mode?`, author: { login: "owner" } },
+        { body: "1C please", author: { login: "owner" } },
+      ]),
+    ).toBe(true);
+    // Second clarification round resets until user replies again
+    expect(
+      hasClarificationReply([
+        { body: `${CLARIFICATION_MARKER}\nQ1`, author: { login: "owner" } },
+        { body: "A1", author: { login: "owner" } },
+        { body: `${CLARIFICATION_MARKER}\nQ2`, author: { login: "owner" } },
+      ]),
+    ).toBe(false);
+
+    const resumable = findResumableIssues([
+      {
+        number: 12,
+        createdAt: "2026-12-03T09:00:00Z",
+        comments: [{ body: `${CLARIFICATION_MARKER}\nWaiting` }],
+      },
+      {
+        number: 9,
+        createdAt: "2026-12-03T08:00:00Z",
+        comments: [
+          { body: `${CLARIFICATION_MARKER}\nQuestion` },
+          { body: "Use option C" },
+        ],
+      },
+      {
+        number: 5,
+        createdAt: "2026-12-03T07:00:00Z",
+        comments: [
+          { body: `${CLARIFICATION_MARKER}\nQuestion` },
+          { body: "Confirmed" },
+        ],
+      },
+    ]);
+    expect(resumable.map((i) => i.number)).toEqual([5, 9]);
+
+    // Verify compiled precheck + prompt with autoResumeOnReply + alwaysAskBeforeImplement
+    const cfg = createDefaultFactory({
+      id: "clarify-demo",
+      name: "Clarify Demo",
+      orcaSelector: "name:clarify-demo",
+      github: "acme/clarify-demo",
+    });
+    cfg.triage.autoResumeOnReply = true;
+    cfg.triage.alwaysAskBeforeImplement = true;
+
+    const compiled = compileFactory(cfg);
+    expect(compiled.precheckCommand).toContain("--label factory:needs-info");
+    expect(compiled.precheckCommand).toContain(CLARIFICATION_MARKER);
+    expect(compiled.prompt).toContain("Always-ask confirmation gate is ENABLED");
+    expect(compiled.prompt).toContain(CLARIFICATION_MARKER);
+    expect(compiled.prompt).toContain("gh issue view");
+
+    // Disable autoResumeOnReply -> precheck should only watch trigger label
+    cfg.triage.autoResumeOnReply = false;
+    const manualCompiled = compileFactory(cfg);
+    expect(manualCompiled.precheckCommand).not.toContain("factory:needs-info");
+
+    // Execute the actual inline node script against both waiting & replied JSON payloads
+    const script = buildNeedsInfoPrecheckNodeScript();
+    const waitingRes = Bun.spawnSync(["node", "-e", script], {
+      stdin: Buffer.from(
+        JSON.stringify([{ number: 5, comments: [{ body: `${CLARIFICATION_MARKER}\nQ?` }] }]),
+      ),
+    });
+    expect(waitingRes.exitCode).toBe(1);
+
+    const repliedRes = Bun.spawnSync(["node", "-e", script], {
+      stdin: Buffer.from(
+        JSON.stringify([
+          {
+            number: 5,
+            comments: [
+              { body: `${CLARIFICATION_MARKER}\nQ?` },
+              { body: "1C, 2 both + optional" },
+            ],
+          },
+        ]),
+      ),
+    });
+    expect(repliedRes.exitCode).toBe(0);
   });
 });

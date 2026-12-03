@@ -106,6 +106,9 @@ function stageSummary(
     case "triage":
       return {
         label: cfg.triage.enabled ? cfg.triage.agent : "Off",
+        detail: cfg.triage.enabled
+          ? `${cfg.triage.agent}${cfg.triage.alwaysAskBeforeImplement ? " · always-ask" : ""}${cfg.triage.autoResumeOnReply ? " · auto-resume" : ""}`
+          : "Off",
         enabled: cfg.triage.enabled,
         icon: cfg.triage.enabled ? Bot : PauseCircle,
       };
@@ -128,6 +131,7 @@ function stageSummary(
     case "publishing":
       return {
         label: cfg.publishing.draftPr ? "Draft PR" : "Ready PR",
+        detail: `${cfg.publishing.draftPr ? "Draft PR" : "Ready PR"}${cfg.publishing.preview.enabled ? ` · preview (${cfg.publishing.preview.mode})` : ""}`,
         enabled: true,
         icon: cfg.publishing.draftPr ? GitPullRequestDraft : GitPullRequest,
       };
