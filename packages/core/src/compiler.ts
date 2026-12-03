@@ -40,6 +40,12 @@ export function buildFactoryPrompt(config: FactoryConfig): string {
   sections.push(
     `You are running inside Orca Software Factory "${config.name}" (${config.id}).`,
     `Follow every stage below in order inside this isolated worktree.`,
+    [
+      "## Observability — Live Stage Progress Reporting",
+      "- Report progress as you start and finish each stage (`intake`, `workspace`, `triage`, `implement`, `verify`, `review`, `publish`, `watch_pr`) by appending one JSON line to `~/.orca-factory/runs/$(basename \"$PWD\").jsonl` (outside git so it never dirties the repo):",
+      "- Example: `mkdir -p ~/.orca-factory/runs && printf '{\"stage\":\"implement\",\"status\":\"running\",\"message\":\"Implementing fix\",\"ts\":\"%s\"}\\n' \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" >> ~/.orca-factory/runs/\"$(basename \"$PWD\")\".jsonl`",
+      "- Valid `status` values: `running`, `done`, `failed`, `skipped`. Include `\"issueRef\":\"#<number>\"` on `intake` `done`, and `\"prUrl\":\"<url>\"` on `publish` `done`.",
+    ].join("\n"),
   );
 
   // Stage 2: Guardrails (always first so rules govern all later stages)

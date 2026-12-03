@@ -5,10 +5,12 @@ import { join } from "node:path";
 import {
   BUILTIN_BLUEPRINTS,
   FactoryStore,
+  OrcaAdapter,
   applyInstalledAgentDefaults,
   compileFactory,
   createDefaultFactory,
   parseGitHubRemote,
+  parseTelemetryJsonl,
 } from "./index.ts";
 
 describe("orca-software-factory core", () => {
@@ -161,5 +163,95 @@ describe("orca-software-factory core", () => {
       await rm(dir, { recursive: true, force: true });
       await rm(repoDir, { recursive: true, force: true });
     }
+  });
+
+  test("parses stage telemetry JSONL into per-stage state", () => {
+    const raw = [
+      JSON.stringify({ stage: "intake", status: "done", issueRef: "#1", ts: "2026-12-03T06:00:00Z" }),
+      JSON.stringify({ stage: "implement", status: "running", message: "Editing StageStrip.tsx", ts: "2026-12-03T06:01:00Z" }),
+      "not-valid-json",
+      JSON.stringify({ stage: "implement", status: "done", message: "Implemented", ts: "2026-12-03T06:03:00Z" }),
+      JSON.stringify({ stage: "publish", status: "done", prUrl: "https://github.com/acme/repo/pull/2", ts: "2026-12-03T06:05:00Z" }),
+    ].join("\n");
+
+    const telemetry = parseTelemetryJsonl(raw);
+    expect(telemetry).not.toBeNull();
+    expect(telemetry?.issueRef).toBe("#1");
+    expect(telemetry?.prUrl).toBe("https://github.com/acme/repo/pull/2");
+    expect(telemetry?.currentStage).toBe("publish");
+    expect(telemetry?.stages.implement.status).toBe("done");
+    expect(telemetry?.stages.implement.startedAt).toBe("2026-12-03T06:01:00Z");
+    expect(telemetry?.stages.implement.finishedAt).toBe("2026-12-03T06:03:00Z");
+    expect(telemetry?.stages.verify.status).toBe("pending");
+  });
+
+  test("parses rich Orca automation runs and terminal reads", async () => {
+    const mockRunner = async (_bin: string, args: string[]) => {
+      if (args[0] === "automations" && args[1] === "runs") {
+        return {
+          code: 0,
+          stderr: "",
+          stdout: JSON.stringify({
+            ok: true,
+            result: {
+              runs: [
+                {
+                  id: "run-1",
+                  runNumber: 1,
+                  title: "Factory run 1",
+                  trigger: "manual",
+                  status: "completed",
+                  startedAt: 1796278342261,
+                  workspaceId: "repo1::/tmp/wt-run-1",
+                  workspaceDisplayName: "wt-run-1",
+                  terminalPtyId: "repo1::/tmp/wt-run-1@@abc",
+                  outputSnapshot: {
+                    content: "Opened draft PR #2",
+                    capturedAt: 1796279174823,
+                  },
+                },
+              ],
+            },
+          }),
+        };
+      }
+      if (args[0] === "terminal" && args[1] === "read") {
+        return {
+          code: 0,
+          stderr: "",
+          stdout: JSON.stringify({
+            ok: true,
+            result: {
+              terminal: {
+                handle: "repo1::/tmp/wt-run-1@@abc",
+                status: "exited",
+                tail: ["$ bun test", "5 pass"],
+                source: "stream",
+                truncated: false,
+                limited: false,
+                oldestCursor: 0,
+                nextCursor: 2,
+                latestCursor: 2,
+              },
+            },
+          }),
+        };
+      }
+      return { code: 1, stdout: "", stderr: "unexpected" };
+    };
+
+    const adapter = new OrcaAdapter(mockRunner, "orca");
+    const runsRes = await adapter.listRuns("auto-1");
+    expect(runsRes.runs).toHaveLength(1);
+    expect(runsRes.runs[0]?.runNumber).toBe(1);
+    expect(runsRes.runs[0]?.workspacePath).toBe("/tmp/wt-run-1");
+    expect(runsRes.runs[0]?.terminalPtyId).toBe("repo1::/tmp/wt-run-1@@abc");
+    expect(runsRes.runs[0]?.summary).toBe("Opened draft PR #2");
+    expect(runsRes.runs[0]?.startedAt).toContain("2026-");
+
+    const termRes = await adapter.readTerminal("repo1::/tmp/wt-run-1@@abc");
+    expect(termRes.ok).toBe(true);
+    expect(termRes.status).toBe("exited");
+    expect(termRes.lines).toEqual(["$ bun test", "5 pass"]);
   });
 });

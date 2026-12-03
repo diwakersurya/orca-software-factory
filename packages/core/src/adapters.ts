@@ -1,6 +1,7 @@
 import { compileFactory } from "./compiler.ts";
 import { type CliRunner, defaultCliRunner, resolveOrcaBinary, safeJsonParse } from "./runner.ts";
 import type { FactoryConfig } from "./schema.ts";
+import type { RunStageTelemetry } from "./telemetry.ts";
 
 export interface OrcaRepo {
   id: string;
@@ -26,13 +27,70 @@ export interface OrcaAutomation {
   raw?: unknown;
 }
 
+export interface OrcaRunPrecheckResult {
+  command: string;
+  exitCode: number | null;
+  timedOut: boolean;
+  durationMs: number;
+  stdout: string;
+  stderr: string;
+  error: string | null;
+}
+
+export interface OrcaRunUsage {
+  status: string;
+  provider?: string | null;
+  model?: string | null;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  totalTokens?: number | null;
+  estimatedCostUsd?: number | null;
+  unavailableMessage?: string | null;
+}
+
 export interface OrcaRun {
   id: string;
   automationId: string;
+  runNumber?: number;
+  title?: string;
+  trigger?: string;
   status: string;
   startedAt?: string;
   finishedAt?: string;
+  workspaceId?: string;
+  workspaceDisplayName?: string;
+  workspacePath?: string;
+  terminalPtyId?: string;
+  terminalSessionId?: string;
   summary?: string;
+  error?: string;
+  precheckResult?: OrcaRunPrecheckResult;
+  usage?: OrcaRunUsage;
+  telemetry?: RunStageTelemetry | null;
+}
+
+export interface OrcaTerminalReadResult {
+  ok: boolean;
+  handle: string;
+  status: "running" | "exited" | "unknown";
+  lines: string[];
+  source?: string;
+  truncated: boolean;
+  limited: boolean;
+  oldestCursor: number | null;
+  nextCursor: number | null;
+  latestCursor: number | null;
+  error?: string;
+}
+
+export interface WorktreeGitStatus {
+  exists: boolean;
+  path: string;
+  branch?: string;
+  headCommit?: string;
+  headMessage?: string;
+  changedFiles: string[];
+  diffStat?: string;
   error?: string;
 }
 
@@ -71,6 +129,23 @@ export function parseGitHubRemote(remoteUrl: string): string | null {
   const sshMatch = trimmed.match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/i);
   if (sshMatch) return sshMatch[1] ?? null;
   return null;
+}
+
+function toIsoTimestamp(value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return new Date(value).toISOString();
+  }
+  if (typeof value === "string" && value.trim()) {
+    return value;
+  }
+  return undefined;
+}
+
+function extractWorkspacePath(workspaceId: unknown): string | undefined {
+  if (typeof workspaceId !== "string" || !workspaceId.includes("::")) return undefined;
+  const idx = workspaceId.indexOf("::");
+  const path = workspaceId.slice(idx + 2).trim();
+  return path || undefined;
 }
 
 export class OrcaAdapter {
@@ -191,16 +266,183 @@ export class OrcaAdapter {
     const items = extractArray(parsed, ["runs", "items"]);
     const runs: OrcaRun[] = items
       .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
-      .map((r) => ({
-        id: String(r.id ?? r.runId ?? ""),
-        automationId,
-        status: String(r.status ?? "unknown"),
-        startedAt: typeof r.startedAt === "string" ? r.startedAt : undefined,
-        finishedAt: typeof r.finishedAt === "string" ? r.finishedAt : undefined,
-        summary: typeof r.summary === "string" ? r.summary : undefined,
-        error: typeof r.error === "string" ? r.error : undefined,
-      }));
+      .map((r) => {
+        const outputSnapshot =
+          r.outputSnapshot && typeof r.outputSnapshot === "object"
+            ? (r.outputSnapshot as Record<string, unknown>)
+            : null;
+        const precheckRaw =
+          r.precheckResult && typeof r.precheckResult === "object"
+            ? (r.precheckResult as Record<string, unknown>)
+            : null;
+        const usageRaw =
+          r.usage && typeof r.usage === "object" ? (r.usage as Record<string, unknown>) : null;
+
+        const precheckResult: OrcaRunPrecheckResult | undefined = precheckRaw
+          ? {
+              command: String(precheckRaw.command ?? ""),
+              exitCode: typeof precheckRaw.exitCode === "number" ? precheckRaw.exitCode : null,
+              timedOut: Boolean(precheckRaw.timedOut),
+              durationMs: typeof precheckRaw.durationMs === "number" ? precheckRaw.durationMs : 0,
+              stdout: typeof precheckRaw.stdout === "string" ? precheckRaw.stdout : "",
+              stderr: typeof precheckRaw.stderr === "string" ? precheckRaw.stderr : "",
+              error: typeof precheckRaw.error === "string" ? precheckRaw.error : null,
+            }
+          : undefined;
+
+        const usage: OrcaRunUsage | undefined = usageRaw
+          ? {
+              status: String(usageRaw.status ?? "unavailable"),
+              provider: typeof usageRaw.provider === "string" ? usageRaw.provider : null,
+              model: typeof usageRaw.model === "string" ? usageRaw.model : null,
+              inputTokens:
+                typeof usageRaw.inputTokens === "number" ? usageRaw.inputTokens : null,
+              outputTokens:
+                typeof usageRaw.outputTokens === "number" ? usageRaw.outputTokens : null,
+              totalTokens:
+                typeof usageRaw.totalTokens === "number" ? usageRaw.totalTokens : null,
+              estimatedCostUsd:
+                typeof usageRaw.estimatedCostUsd === "number" ? usageRaw.estimatedCostUsd : null,
+              unavailableMessage:
+                typeof usageRaw.unavailableMessage === "string"
+                  ? usageRaw.unavailableMessage
+                  : null,
+            }
+          : undefined;
+
+        const workspaceId = typeof r.workspaceId === "string" ? r.workspaceId : undefined;
+        const startedAt =
+          toIsoTimestamp(r.startedAt) ??
+          toIsoTimestamp(r.launchedAt) ??
+          toIsoTimestamp(r.createdAt);
+        const finishedAt =
+          toIsoTimestamp(r.finishedAt) ??
+          toIsoTimestamp(outputSnapshot?.capturedAt) ??
+          toIsoTimestamp(precheckRaw?.completedAt);
+
+        return {
+          id: String(r.id ?? r.runId ?? ""),
+          automationId,
+          runNumber: typeof r.runNumber === "number" ? r.runNumber : undefined,
+          title: typeof r.title === "string" ? r.title : undefined,
+          trigger: typeof r.trigger === "string" ? r.trigger : undefined,
+          status: String(r.status ?? "unknown"),
+          startedAt,
+          finishedAt,
+          workspaceId,
+          workspaceDisplayName:
+            typeof r.workspaceDisplayName === "string" ? r.workspaceDisplayName : undefined,
+          workspacePath: extractWorkspacePath(workspaceId),
+          terminalPtyId: typeof r.terminalPtyId === "string" ? r.terminalPtyId : undefined,
+          terminalSessionId:
+            typeof r.terminalSessionId === "string" ? r.terminalSessionId : undefined,
+          summary:
+            (typeof outputSnapshot?.content === "string" ? outputSnapshot.content : undefined) ??
+            (typeof r.summary === "string" ? r.summary : undefined),
+          error: typeof r.error === "string" ? r.error : undefined,
+          precheckResult,
+          usage,
+        };
+      });
     return { runs };
+  }
+
+  async readTerminal(
+    handle: string,
+    opts?: { cursor?: number; limit?: number; screen?: boolean },
+  ): Promise<OrcaTerminalReadResult> {
+    const args = ["terminal", "read", "--terminal", handle];
+    if (opts?.screen) {
+      args.push("--screen");
+    } else if (typeof opts?.cursor === "number" && Number.isFinite(opts.cursor)) {
+      args.push("--cursor", String(opts.cursor));
+    }
+    if (typeof opts?.limit === "number" && Number.isFinite(opts.limit)) {
+      args.push("--limit", String(opts.limit));
+    }
+    args.push("--json");
+
+    const res = await this.run(this.bin, args, { timeoutMs: 8000 });
+    const parsed = safeJsonParse<Record<string, unknown>>(res.stdout);
+    if (res.code !== 0 || !parsed || parsed.ok === false) {
+      const errObj = (parsed?.error as Record<string, unknown> | undefined) ?? null;
+      return {
+        ok: false,
+        handle,
+        status: "unknown",
+        lines: [],
+        truncated: false,
+        limited: false,
+        oldestCursor: null,
+        nextCursor: null,
+        latestCursor: null,
+        error:
+          (typeof errObj?.message === "string" ? errObj.message : null) ||
+          res.stderr.trim() ||
+          "Unable to read Orca terminal output",
+      };
+    }
+
+    const result = (parsed.result as Record<string, unknown> | undefined) ?? parsed;
+    const term = (result.terminal as Record<string, unknown> | undefined) ?? result;
+    const rawTail = Array.isArray(term.tail)
+      ? term.tail.map((line) => String(line))
+      : typeof term.tail === "string"
+        ? term.tail.split("\n")
+        : [];
+    const statusRaw = String(term.status ?? "unknown");
+    const status: OrcaTerminalReadResult["status"] =
+      statusRaw === "running" || statusRaw === "exited" ? statusRaw : "unknown";
+
+    return {
+      ok: true,
+      handle: typeof term.handle === "string" ? term.handle : handle,
+      status,
+      lines: rawTail,
+      source: typeof term.source === "string" ? term.source : undefined,
+      truncated: Boolean(term.truncated),
+      limited: Boolean(term.limited),
+      oldestCursor: typeof term.oldestCursor === "number" ? term.oldestCursor : null,
+      nextCursor: typeof term.nextCursor === "number" ? term.nextCursor : null,
+      latestCursor: typeof term.latestCursor === "number" ? term.latestCursor : null,
+    };
+  }
+
+  async inspectWorktreeGit(worktreePath: string): Promise<WorktreeGitStatus> {
+    if (!worktreePath.trim()) {
+      return { exists: false, path: worktreePath, changedFiles: [], error: "No worktree path" };
+    }
+    const [branchRes, headRes, statusRes, diffRes] = await Promise.all([
+      this.run("git", ["-C", worktreePath, "branch", "--show-current"], { timeoutMs: 4000 }),
+      this.run("git", ["-C", worktreePath, "log", "-1", "--format=%h%x09%s"], { timeoutMs: 4000 }),
+      this.run("git", ["-C", worktreePath, "status", "--short"], { timeoutMs: 4000 }),
+      this.run("git", ["-C", worktreePath, "diff", "--stat", "HEAD~1..HEAD"], { timeoutMs: 4000 }),
+    ]);
+
+    if (branchRes.code !== 0 && headRes.code !== 0) {
+      return {
+        exists: false,
+        path: worktreePath,
+        changedFiles: [],
+        error: branchRes.stderr.trim() || "Worktree no longer exists on disk",
+      };
+    }
+
+    const [headCommit, headMessage] = headRes.stdout.trim().split("\t");
+    const changedFiles = statusRes.stdout
+      .split("\n")
+      .map((l) => l.trimEnd())
+      .filter(Boolean);
+
+    return {
+      exists: true,
+      path: worktreePath,
+      branch: branchRes.stdout.trim() || undefined,
+      headCommit: headCommit || undefined,
+      headMessage: headMessage || undefined,
+      changedFiles,
+      diffStat: diffRes.code === 0 ? diffRes.stdout.trim() || undefined : undefined,
+    };
   }
 
   async applyFactory(

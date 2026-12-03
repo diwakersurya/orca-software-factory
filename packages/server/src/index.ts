@@ -6,6 +6,7 @@ import {
   OrcaAdapter,
   compileFactory,
   factoryConfigSchema,
+  readRunTelemetry,
   runDoctor,
 } from "@orca-software-factory/core";
 import app from "../../web/src/index.html";
@@ -292,16 +293,54 @@ const server = Bun.serve({
         const results = await Promise.all(
           deployed.map(async (f) => {
             const res = await orca.listRuns(f.sync.orcaAutomationId!);
+            const enrichedRuns = await Promise.all(
+              res.runs.map(async (run) => {
+                const telemetryKey = run.workspaceDisplayName || run.id;
+                const telemetry = telemetryKey
+                  ? await readRunTelemetry(telemetryKey, store.rootDir)
+                  : null;
+                return { ...run, telemetry };
+              }),
+            );
             return {
               factoryId: f.config.id,
               factoryName: f.config.name,
               automationId: f.sync.orcaAutomationId!,
-              runs: res.runs,
+              runs: enrichedRuns,
               error: res.error ?? null,
             };
           }),
         );
         return json({ groups: results });
+      },
+    },
+
+    "/api/runs/terminal": {
+      GET: async (req) => {
+        const url = new URL(req.url);
+        const handle = url.searchParams.get("handle")?.trim() ?? "";
+        if (!handle) return json({ error: "handle query param is required" }, 400);
+        const screen = url.searchParams.get("screen") === "true";
+        const cursorRaw = url.searchParams.get("cursor");
+        const limitRaw = url.searchParams.get("limit");
+        const cursor = cursorRaw !== null && cursorRaw !== "" ? Number(cursorRaw) : undefined;
+        const limit = limitRaw !== null && limitRaw !== "" ? Number(limitRaw) : 200;
+        const result = await orca.readTerminal(handle, {
+          screen,
+          cursor: typeof cursor === "number" && Number.isFinite(cursor) ? cursor : undefined,
+          limit: Number.isFinite(limit) ? Math.min(Math.max(limit, 20), 1000) : 200,
+        });
+        return json(result, result.ok ? 200 : 502);
+      },
+    },
+
+    "/api/runs/worktree": {
+      GET: async (req) => {
+        const url = new URL(req.url);
+        const path = url.searchParams.get("path")?.trim() ?? "";
+        if (!path) return json({ error: "path query param is required" }, 400);
+        const status = await orca.inspectWorktreeGit(path);
+        return json(status);
       },
     },
 

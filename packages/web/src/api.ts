@@ -8,6 +8,8 @@ import type {
   OrcaAgent,
   OrcaRepo,
   OrcaRun,
+  OrcaTerminalReadResult,
+  WorktreeGitStatus,
 } from "@orca-software-factory/core";
 
 export interface DiscoveryData {
@@ -105,6 +107,15 @@ export const api = {
       body: JSON.stringify({ repoPath }),
     }),
   getRuns: () => request<{ groups: RunGroup[] }>("/api/runs"),
+  getRunTerminal: (handle: string, opts?: { screen?: boolean; cursor?: number; limit?: number }) => {
+    const params = new URLSearchParams({ handle });
+    if (opts?.screen) params.set("screen", "true");
+    if (typeof opts?.cursor === "number") params.set("cursor", String(opts.cursor));
+    if (typeof opts?.limit === "number") params.set("limit", String(opts.limit));
+    return request<OrcaTerminalReadResult>(`/api/runs/terminal?${params.toString()}`);
+  },
+  getRunWorktree: (path: string) =>
+    request<WorktreeGitStatus>(`/api/runs/worktree?path=${encodeURIComponent(path)}`),
   cancelRun: (automationId: string, runId: string) =>
     request<{ ok: boolean }>("/api/runs/cancel", {
       method: "POST",

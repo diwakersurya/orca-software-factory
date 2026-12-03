@@ -4,19 +4,61 @@ import { Card } from "@astryxdesign/core/Card";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { RefreshCw, Square } from "lucide-react";
+import type { OrcaRun } from "@orca-software-factory/core";
+import * as stylex from "@stylexjs/stylex";
+import { ChevronDown, ChevronRight, RefreshCw, Square } from "lucide-react";
+import { useState } from "react";
 import type { RunGroup } from "../api.ts";
 import { useCancelRun } from "../queries.ts";
+import { RunInspector } from "./RunInspector.tsx";
+
+const s = stylex.create({
+  runItem: {
+    padding: "10px 12px",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "var(--factory-border)",
+    backgroundColor: "rgba(255, 255, 255, 0.015)",
+  },
+  summaryLine: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    maxWidth: 560,
+  },
+});
 
 function runBadgeVariant(status: string): "success" | "warning" | "error" | "info" | "neutral" {
-  const s = status.toLowerCase();
-  if (s.includes("success") || s.includes("done") || s.includes("completed")) return "success";
-  if (s.includes("running") || s.includes("pending")) return "info";
-  if (s.includes("skip")) return "neutral";
-  if (s.includes("fail") || s.includes("error")) return "error";
+  const lower = status.toLowerCase();
+  if (lower.includes("success") || lower.includes("done") || lower.includes("completed")) {
+    return "success";
+  }
+  if (lower.includes("running") || lower.includes("pending") || lower.includes("dispatched")) {
+    return "info";
+  }
+  if (lower.includes("skip")) return "neutral";
+  if (lower.includes("fail") || lower.includes("error")) return "error";
   return "warning";
+}
+
+function isSkippedPrecheck(run: OrcaRun): boolean {
+  return run.status.toLowerCase().includes("skipped_precheck");
+}
+
+function formatDuration(startedAt?: string, finishedAt?: string): string | null {
+  if (!startedAt || !finishedAt) return null;
+  const ms = new Date(finishedAt).getTime() - new Date(startedAt).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  if (ms < 1000) return `${ms}ms`;
+  const secs = Math.round(ms / 1000);
+  if (secs < 60) return `${secs}s`;
+  const mins = Math.floor(secs / 60);
+  const rem = secs % 60;
+  return `${mins}m ${rem}s`;
 }
 
 export function RunsView({
@@ -31,88 +73,163 @@ export function RunsView({
   onNotify: (msg: string, isError?: boolean) => void;
 }) {
   const cancelMutation = useCancelRun();
+  const [showSkipped, setShowSkipped] = useState(false);
+  const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
 
   return (
     <VStack gap={4}>
-      <HStack justify="between" align="center">
+      <HStack justify="between" align="center" wrap="wrap" gap={3}>
         <VStack gap={1}>
           <Heading level={2}>Factory Runs</Heading>
           <Text size="sm" color="secondary">
-            Live and recent automation runs pulled from Orca across all deployed factories.
+            Live stage progress, Orca terminal logs, and worktree state across deployed factories.
           </Text>
         </VStack>
-        <Button
-          label="Refresh"
-          icon={<RefreshCw size={15} />}
-          variant="secondary"
-          isLoading={isFetching}
-          onClick={onRefresh}
-        />
+        <HStack gap={3} align="center">
+          <Switch
+            label="Show skipped prechecks"
+            value={showSkipped}
+            onChange={(checked) => setShowSkipped(checked)}
+          />
+          <Button
+            label="Refresh"
+            icon={<RefreshCw size={15} />}
+            variant="secondary"
+            isLoading={isFetching}
+            onClick={onRefresh}
+          />
+        </HStack>
       </HStack>
 
       {groups.length === 0 ? (
         <Card padding={6}>
           <EmptyState
             title="No deployed factories yet"
-            description="Apply a factory to Orca from the Fleet tab to see its live runs and skipped prechecks here."
+            description="Apply a factory to Orca from the Fleet tab to see its live runs, stage progress, and terminal logs here."
           />
         </Card>
       ) : (
         <VStack gap={3}>
-          {groups.map((g) => (
-            <Card key={g.factoryId} padding={4}>
-              <VStack gap={3}>
-                <HStack justify="between" align="center">
-                  <Heading level={3}>{g.factoryName}</Heading>
-                  <Badge label={`Automation: ${g.automationId}`} variant="neutral" />
-                </HStack>
+          {groups.map((g) => {
+            const skippedCount = g.runs.filter(isSkippedPrecheck).length;
+            const visibleRuns = showSkipped ? g.runs : g.runs.filter((r) => !isSkippedPrecheck(r));
 
-                {g.error ? (
-                  <Text size="sm" color="secondary">
-                    {g.error}
-                  </Text>
-                ) : g.runs.length === 0 ? (
-                  <Text size="sm" color="secondary">
-                    No runs recorded yet.
-                  </Text>
-                ) : (
-                  <VStack gap={2}>
-                    {g.runs.map((run) => (
-                      <HStack key={run.id} justify="between" align="center" wrap="wrap" gap={2}>
-                        <HStack gap={2} align="center">
-                          <Badge label={run.status} variant={runBadgeVariant(run.status)} />
-                          <Text size="sm">{run.id}</Text>
-                          {run.startedAt && (
-                            <Text size="sm" color="secondary">
-                              {new Date(run.startedAt).toLocaleString()}
-                            </Text>
-                          )}
-                        </HStack>
-                        {run.status.toLowerCase().includes("running") && (
-                          <Button
-                            label="Cancel"
-                            icon={<Square size={13} />}
-                            variant="ghost"
-                            size="sm"
-                            isLoading={cancelMutation.isPending}
-                            onClick={() =>
-                              cancelMutation.mutate(
-                                { automationId: g.automationId, runId: run.id },
-                                {
-                                  onSuccess: () => onNotify("Cancelled run."),
-                                  onError: (e) => onNotify(e.message, true),
-                                },
-                              )
-                            }
-                          />
-                        )}
-                      </HStack>
-                    ))}
-                  </VStack>
-                )}
-              </VStack>
-            </Card>
-          ))}
+            return (
+              <Card key={g.factoryId} padding={4}>
+                <VStack gap={3}>
+                  <HStack justify="between" align="center" wrap="wrap" gap={2}>
+                    <HStack gap={2} align="center">
+                      <Heading level={3}>{g.factoryName}</Heading>
+                      {!showSkipped && skippedCount > 0 && (
+                        <Badge label={`${skippedCount} skipped hidden`} variant="neutral" />
+                      )}
+                    </HStack>
+                    <Badge label={`Automation: ${g.automationId}`} variant="neutral" />
+                  </HStack>
+
+                  {g.error ? (
+                    <Text size="sm" color="secondary">
+                      {g.error}
+                    </Text>
+                  ) : visibleRuns.length === 0 ? (
+                    <Text size="sm" color="secondary">
+                      {skippedCount > 0
+                        ? `No active runs yet (${skippedCount} skipped precheck polls hidden).`
+                        : "No runs recorded yet."}
+                    </Text>
+                  ) : (
+                    <VStack gap={2}>
+                      {visibleRuns.map((run) => {
+                        const expanded = expandedRunId === run.id;
+                        const duration = formatDuration(run.startedAt, run.finishedAt);
+                        const canCancel =
+                          run.status.toLowerCase().includes("running") ||
+                          run.status.toLowerCase().includes("dispatched");
+
+                        return (
+                          <div key={run.id} {...stylex.props(s.runItem)}>
+                            <VStack gap={2}>
+                              <HStack justify="between" align="center" wrap="wrap" gap={2}>
+                                <HStack gap={2} align="center" wrap="wrap">
+                                  <Badge label={run.status} variant={runBadgeVariant(run.status)} />
+                                  <Text size="sm" weight="semibold">
+                                    {run.runNumber ? `Run #${run.runNumber}` : run.id.slice(0, 8)}
+                                  </Text>
+                                  {run.trigger && <Badge label={run.trigger} variant="neutral" />}
+                                  {run.telemetry?.currentStage && (
+                                    <Badge
+                                      label={`Stage: ${run.telemetry.currentStage}`}
+                                      variant="info"
+                                    />
+                                  )}
+                                  {run.startedAt && (
+                                    <Text size="sm" color="secondary">
+                                      {new Date(run.startedAt).toLocaleString()}
+                                    </Text>
+                                  )}
+                                  {duration && (
+                                    <Text size="sm" color="secondary">
+                                      ({duration})
+                                    </Text>
+                                  )}
+                                </HStack>
+
+                                <HStack gap={2} align="center">
+                                  {canCancel && (
+                                    <Button
+                                      label="Cancel"
+                                      icon={<Square size={13} />}
+                                      variant="ghost"
+                                      size="sm"
+                                      isLoading={cancelMutation.isPending}
+                                      onClick={() =>
+                                        cancelMutation.mutate(
+                                          { automationId: g.automationId, runId: run.id },
+                                          {
+                                            onSuccess: () => onNotify("Cancelled run."),
+                                            onError: (e) => onNotify(e.message, true),
+                                          },
+                                        )
+                                      }
+                                    />
+                                  )}
+                                  <Button
+                                    label={expanded ? "Hide Inspector" : "Inspect"}
+                                    icon={
+                                      expanded ? (
+                                        <ChevronDown size={14} />
+                                      ) : (
+                                        <ChevronRight size={14} />
+                                      )
+                                    }
+                                    variant={expanded ? "secondary" : "ghost"}
+                                    size="sm"
+                                    onClick={() =>
+                                      setExpandedRunId((prev) => (prev === run.id ? null : run.id))
+                                    }
+                                  />
+                                </HStack>
+                              </HStack>
+
+                              {!expanded && (run.summary || run.error) && (
+                                <div {...stylex.props(s.summaryLine)}>
+                                  <Text size="sm" color={run.error ? "primary" : "secondary"}>
+                                    {run.error || run.summary}
+                                  </Text>
+                                </div>
+                              )}
+
+                              {expanded && <RunInspector run={run} onNotify={onNotify} />}
+                            </VStack>
+                          </div>
+                        );
+                      })}
+                    </VStack>
+                  )}
+                </VStack>
+              </Card>
+            );
+          })}
         </VStack>
       )}
     </VStack>

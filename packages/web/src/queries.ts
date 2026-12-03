@@ -39,7 +39,31 @@ export function useRuns() {
   return useQuery({
     queryKey: ["runs"],
     queryFn: api.getRuns,
-    refetchInterval: 15_000,
+    refetchInterval: 10_000,
+  });
+}
+
+export function useRunTerminal(
+  handle: string | undefined,
+  opts: { screen: boolean; enabled: boolean; live: boolean },
+) {
+  return useQuery({
+    queryKey: ["run-terminal", handle, opts.screen],
+    queryFn: () => api.getRunTerminal(handle!, { screen: opts.screen, limit: 300 }),
+    enabled: Boolean(handle && opts.enabled),
+    refetchInterval: opts.live ? 2500 : false,
+    staleTime: 1000,
+    retry: false,
+  });
+}
+
+export function useRunWorktree(path: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["run-worktree", path],
+    queryFn: () => api.getRunWorktree(path!),
+    enabled: Boolean(path && enabled),
+    staleTime: 10_000,
+    retry: false,
   });
 }
 
