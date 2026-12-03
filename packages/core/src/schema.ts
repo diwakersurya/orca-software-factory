@@ -294,6 +294,46 @@ export function createDefaultFactory(overrides: {
   });
 }
 
+export function applyInstalledAgentDefaults(
+  config: FactoryConfig,
+  agents?: ReadonlyArray<{ id: string; installed: boolean }>,
+): FactoryConfig {
+  const installedIds: string[] = [];
+  const seen = new Set<string>();
+  for (const agent of agents ?? []) {
+    const id = agent.id.trim();
+    if (agent.installed && id && !seen.has(id)) {
+      seen.add(id);
+      installedIds.push(id);
+    }
+  }
+
+  if (installedIds.length === 0) return config;
+
+  const fallback = installedIds[0]!;
+  const resolve = (current: string, preferOtherThan?: string): string => {
+    if (seen.has(current)) return current;
+    if (preferOtherThan) {
+      const alternate = installedIds.find((id) => id !== preferOtherThan);
+      if (alternate) return alternate;
+    }
+    return fallback;
+  };
+
+  const implementerAgent = resolve(config.implementer.agent);
+  const triageAgent = resolve(config.triage.agent);
+  const reviewAgent = resolve(config.review.agent, implementerAgent);
+  const prWatchAgent = resolve(config.prWatch.agent);
+
+  return {
+    ...config,
+    triage: { ...config.triage, agent: triageAgent },
+    implementer: { ...config.implementer, agent: implementerAgent },
+    review: { ...config.review, agent: reviewAgent },
+    prWatch: { ...config.prWatch, agent: prWatchAgent },
+  };
+}
+
 export type SyncStatus = "in_sync" | "drifted" | "not_deployed" | "paused";
 
 export interface FactorySyncState {

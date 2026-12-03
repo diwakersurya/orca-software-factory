@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   BUILTIN_BLUEPRINTS,
   FactoryStore,
+  applyInstalledAgentDefaults,
   compileFactory,
   createDefaultFactory,
   parseGitHubRemote,
@@ -67,6 +68,60 @@ describe("orca-software-factory core", () => {
     expect(parseGitHubRemote("git@github.com:octo/my-app.git")).toBe("octo/my-app");
     expect(parseGitHubRemote("https://github.com/octo/my-app.git")).toBe("octo/my-app");
     expect(parseGitHubRemote("https://gitlab.com/octo/my-app.git")).toBeNull();
+  });
+
+  test("defaults blueprint stage agents to installed agents when default is missing", () => {
+    for (const bp of BUILTIN_BLUEPRINTS) {
+      const base = createDefaultFactory({
+        id: "test-factory",
+        name: "Test Factory",
+        orcaSelector: "name:test-repo",
+      });
+      const merged = { ...base, ...bp.config, id: base.id, name: base.name, repo: base.repo };
+
+      // Only antigravity installed -> all stage agents fall back to antigravity without mutating blueprint
+      const single = applyInstalledAgentDefaults(merged, [
+        { id: "codex", installed: false },
+        { id: "antigravity", installed: true },
+      ]);
+      expect(single.triage.agent).toBe("antigravity");
+      expect(single.implementer.agent).toBe("antigravity");
+      expect(single.review.agent).toBe("antigravity");
+      expect(single.prWatch.agent).toBe("antigravity");
+      expect(bp.config.implementer.agent).toBe("codex");
+    }
+
+    // Keeps installed default agents and replaces only missing ones
+    const base = createDefaultFactory({
+      id: "partial-installed",
+      name: "Partial Installed",
+      orcaSelector: "name:test-repo",
+    });
+    const partial = applyInstalledAgentDefaults(base, [
+      { id: "claude", installed: true },
+      { id: "codex", installed: false },
+    ]);
+    expect(partial.triage.agent).toBe("claude");
+    expect(partial.implementer.agent).toBe("claude");
+    expect(partial.review.agent).toBe("claude");
+    expect(partial.prWatch.agent).toBe("claude");
+
+    // Prefers a separate installed agent for independent review when both defaults are missing
+    const multi = applyInstalledAgentDefaults(base, [
+      { id: "antigravity", installed: true },
+      { id: "cursor", installed: true },
+    ]);
+    expect(multi.implementer.agent).toBe("antigravity");
+    expect(multi.triage.agent).toBe("antigravity");
+    expect(multi.review.agent).toBe("cursor");
+    expect(multi.prWatch.agent).toBe("antigravity");
+
+    // Keeps original defaults when no installed agents are detected
+    const none = applyInstalledAgentDefaults(base, [{ id: "codex", installed: false }]);
+    expect(none.triage.agent).toBe("claude");
+    expect(none.implementer.agent).toBe("codex");
+    expect(none.review.agent).toBe("claude");
+    expect(none.prWatch.agent).toBe("codex");
   });
 
   test("persists, exports, imports, and detects drift in FactoryStore", async () => {

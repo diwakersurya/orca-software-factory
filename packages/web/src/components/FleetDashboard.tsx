@@ -10,7 +10,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { FactoryBlueprint } from "@orca-software-factory/core";
-import { type FactoryRecord, createDefaultFactory } from "@orca-software-factory/core/schema";
+import {
+  type FactoryRecord,
+  applyInstalledAgentDefaults,
+  createDefaultFactory,
+} from "@orca-software-factory/core/schema";
 import { FolderInput, Pause, Play, Plus, Settings2 } from "lucide-react";
 import { useState } from "react";
 import type { DiscoveryData } from "../api.ts";
@@ -97,8 +101,9 @@ export function FleetDashboard({
       github: matchedRepo?.github ?? "",
     });
     const merged = bp ? { ...base, ...bp.config, id, name: displayName, repo: base.repo } : base;
+    const resolved = applyInstalledAgentDefaults(merged, discovery?.agents);
 
-    saveMutation.mutate(merged, {
+    saveMutation.mutate(resolved, {
       onSuccess: (res) => {
         setCreateOpen(false);
         setFactoryName("");
