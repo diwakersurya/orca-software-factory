@@ -305,10 +305,11 @@ const server = Bun.serve({
                 const telemetry = telemetryKey
                   ? await readRunTelemetry(telemetryKey, store.rootDir)
                   : null;
+                const safePreviewId = telemetryKey ? sanitizePreviewId(telemetryKey) : "";
                 const previewUrl =
                   telemetry?.previewUrl ??
-                  (telemetryKey && hasLocalPreview(telemetryKey, store.rootDir)
-                    ? `/previews/${sanitizePreviewId(telemetryKey)}/`
+                  (safePreviewId && hasLocalPreview(safePreviewId, store.rootDir)
+                    ? `/previews/${safePreviewId}/`
                     : undefined);
                 return { ...run, telemetry, previewUrl };
               }),
@@ -438,7 +439,10 @@ const server = Bun.serve({
         if (!isSafePreviewId(id) || !hasLocalPreview(id, store.rootDir)) {
           return new Response("Preview not found", { status: 404 });
         }
-        return Response.redirect(new URL(`/previews/${encodeURIComponent(id)}/`, req.url), 302);
+        return new Response(null, {
+          status: 302,
+          headers: { Location: `/previews/${encodeURIComponent(id)}/` },
+        });
       }
       const id = rest.slice(0, slashIdx);
       const subpath = rest.slice(slashIdx + 1);

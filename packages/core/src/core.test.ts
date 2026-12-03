@@ -299,16 +299,17 @@ describe("orca-software-factory core", () => {
       github: "acme/web-app",
     });
 
-    // Mode 1: local-static (optional)
+    // Mode 1: local-static (optional, strips trailing slash from outputDir for BSD cp -R)
     base.publishing.preview.enabled = true;
     base.publishing.preview.mode = "local-static";
     base.publishing.preview.required = false;
     base.publishing.preview.buildCommand = "bun run build";
-    base.publishing.preview.outputDir = "dist";
+    base.publishing.preview.outputDir = "dist/";
     base.publishing.preview.baseUrl = "https://factory.tailnet.ts.net/";
     const staticCompiled = compileFactory(base);
     expect(staticCompiled.prompt).toContain("Preview URL (local-static, OPTIONAL)");
     expect(staticCompiled.prompt).toContain("bun run build");
+    expect(staticCompiled.prompt).toContain("cp -R dist ");
     expect(staticCompiled.prompt).toContain("~/.orca-factory/previews");
     expect(staticCompiled.prompt).toContain("https://factory.tailnet.ts.net/previews/$(basename \"$PWD\")/");
     expect(staticCompiled.prompt).toContain("Preview is OPTIONAL (non-blocking)");
@@ -374,6 +375,17 @@ describe("orca-software-factory core", () => {
       expect(await resolvePreviewFile("run-42", "escape.txt", rootDir)).toBeNull();
       expect(await resolvePreviewFile("run-42", "missing.js", rootDir)).toBeNull();
 
+      // Symlinked preview root directory must also be blocked
+      await symlink(outsideDir, join(rootDir, "previews", "root-symlink"));
+      expect(hasLocalPreview("root-symlink", rootDir)).toBe(false);
+      expect(await resolvePreviewFile("root-symlink", "secret.txt", rootDir)).toBeNull();
+      expect(await deletePreview("root-symlink", rootDir)).toBe(false);
+
+      // Unsafe IDs and metadata sidecar files must not match hasLocalPreview or deletePreview
+      expect(hasLocalPreview("../run-42", rootDir)).toBe(false);
+      expect(hasLocalPreview("run-42.meta.json", rootDir)).toBe(false);
+      expect(await deletePreview("run-42.meta.json", rootDir)).toBe(false);
+
       const listed = await listPreviews(rootDir);
       expect(listed).toHaveLength(1);
       expect(listed[0]?.previewId).toBe("run-42");
@@ -413,6 +425,7 @@ describe("orca-software-factory core", () => {
     expect(sanitizePreviewUrl("data:text/html,<h1>x</h1>")).toBeUndefined();
     expect(sanitizePreviewUrl("/previews/run-9/")).toBe("/previews/run-9/");
     expect(sanitizePreviewUrl("/previews/../etc/passwd")).toBeUndefined();
+    expect(sanitizePreviewUrl("/previews/%2e%2e/etc/passwd")).toBeUndefined();
   });
 
   test("detects clarification replies and compiles auto-resume precheck and always-ask gate", () => {

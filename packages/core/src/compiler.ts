@@ -157,8 +157,11 @@ export function buildFactoryPrompt(config: FactoryConfig): string {
         );
       } else {
         const labels = config.intake.github.labels;
+        const resumeNote = config.triage.autoResumeOnReply
+          ? ` Once the user replies in a new comment, the factory will automatically resume with the full comment thread.`
+          : ` Ask the user to reply and swap the label back to \`${labels.trigger}\` to resume.`;
         triageLines.push(
-          `- Always-ask confirmation gate is ENABLED: unless this issue already has a prior \`${CLARIFICATION_MARKER}\` comment followed by a user reply confirming how to proceed, post a concise implementation plan and any clarifying questions prefixed with \`${CLARIFICATION_MARKER}\` via \`gh issue comment\`, swap label \`${labels.inProgress}\` to \`${labels.needsInfo}\`, and stop cleanly.`,
+          `- Always-ask confirmation gate is ENABLED: unless this issue already has a prior \`${CLARIFICATION_MARKER}\` comment followed by a user reply confirming how to proceed, post a concise implementation plan and any clarifying questions prefixed with \`${CLARIFICATION_MARKER}\` via \`gh issue comment\`, swap label \`${labels.inProgress}\` to \`${labels.needsInfo}\`, and stop cleanly.${resumeNote}`,
         );
       }
     }
@@ -248,7 +251,7 @@ export function buildFactoryPrompt(config: FactoryConfig): string {
     pubLines.push(`### Preview URL (${preview.mode}, ${reqLabel})`);
     if (preview.mode === "local-static") {
       const normalizedBase = (preview.baseUrl.trim() || "http://127.0.0.1:4820").replace(/\/+$/, "");
-      const outDir = preview.outputDir.trim() || "dist";
+      const outDir = preview.outputDir.trim().replace(/\/+$/, "") || "dist";
       pubLines.push(
         `- Build the static preview bundle using: \`${preview.buildCommand.trim() || "npm run build"}\`.`,
         `- Verify \`${outDir}\` exists, then publish a snapshot outside git so it survives worktree cleanup:`,

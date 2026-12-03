@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import { cp, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { existsSync, lstatSync } from "node:fs";
+import { cp, lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
 
@@ -38,9 +38,19 @@ export function sanitizePreviewId(id: string): string {
 
 export function sanitizePreviewUrl(raw: string): string | undefined {
   const trimmed = raw.trim();
-  if (!trimmed) return undefined;
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return undefined;
   if (trimmed.startsWith("/previews/")) {
-    return trimmed.includes("..") ? undefined : trimmed;
+    const lower = trimmed.toLowerCase();
+    if (
+      trimmed.includes("..") ||
+      trimmed.includes("\\") ||
+      lower.includes("%2e") ||
+      lower.includes("%2f") ||
+      lower.includes("%5c")
+    ) {
+      return undefined;
+    }
+    return trimmed;
   }
   try {
     const parsed = new URL(trimmed);
@@ -116,9 +126,13 @@ export function hasLocalPreview(
   previewId: string,
   rootDir: string = join(homedir(), ".orca-factory"),
 ): boolean {
-  const safeId = sanitizePreviewId(previewId);
-  if (!safeId) return false;
-  return existsSync(join(getPreviewsDir(rootDir), safeId));
+  if (!isSafePreviewId(previewId)) return false;
+  try {
+    const st = lstatSync(join(getPreviewsDir(rootDir), previewId));
+    return !st.isSymbolicLink() && st.isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 export async function resolvePreviewFile(
@@ -131,6 +145,20 @@ export async function resolvePreviewFile(
   const previewsDir = getPreviewsDir(rootDir);
   const previewRoot = resolve(previewsDir, previewId);
   if (!existsSync(previewRoot)) return null;
+
+  let realPreviewsDir: string;
+  let realRoot: string;
+  try {
+    const rootLstat = await lstat(previewRoot);
+    if (rootLstat.isSymbolicLink() || !rootLstat.isDirectory()) return null;
+    realPreviewsDir = await realpath(previewsDir);
+    realRoot = await realpath(previewRoot);
+  } catch {
+    return null;
+  }
+  if (!realRoot.startsWith(`${realPreviewsDir}${sep}`)) {
+    return null;
+  }
 
   let decodedSubpath: string;
   try {
@@ -146,8 +174,6 @@ export async function resolvePreviewFile(
   if (segments.some((seg) => seg === "." || seg === "..")) {
     return null;
   }
-
-  const realRoot = await realpath(previewRoot);
 
   const checkWithinRoot = async (filePath: string): Promise<string | null> => {
     const resolved = resolve(filePath);
@@ -238,7 +264,12 @@ export async function deletePreview(
   if (!isSafePreviewId(previewId)) return false;
   const previewsDir = getPreviewsDir(rootDir);
   const targetDir = join(previewsDir, previewId);
-  if (!existsSync(targetDir)) return false;
+  try {
+    const st = await lstat(targetDir);
+    if (st.isSymbolicLink() || !st.isDirectory()) return false;
+  } catch {
+    return false;
+  }
   await rm(targetDir, { recursive: true, force: true });
   const mPath = metaFilePath(previewsDir, previewId);
   if (existsSync(mPath)) {

@@ -74,6 +74,7 @@ describe("web icon mappings", () => {
     ).toBe("https://preview-123.pages.dev/");
     expect(resolveClientUrl("javascript:alert(1)", "http://127.0.0.1:4820")).toBeNull();
     expect(resolveClientUrl("/previews/../secret", "http://127.0.0.1:4820")).toBeNull();
+    expect(resolveClientUrl("/previews/%2e%2e/secret", "http://127.0.0.1:4820")).toBeNull();
   });
 
   test("maps run status strings to semantic status icons", () => {

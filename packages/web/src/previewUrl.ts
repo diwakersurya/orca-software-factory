@@ -8,10 +8,19 @@ export function resolveClientUrl(
   origin: string = typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:4820",
 ): string | null {
   const trimmed = rawUrl?.trim();
-  if (!trimmed) return null;
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return null;
 
   if (trimmed.startsWith("/previews/")) {
-    if (trimmed.includes("..")) return null;
+    const lower = trimmed.toLowerCase();
+    if (
+      trimmed.includes("..") ||
+      trimmed.includes("\\") ||
+      lower.includes("%2e") ||
+      lower.includes("%2f") ||
+      lower.includes("%5c")
+    ) {
+      return null;
+    }
     return `${origin.replace(/\/+$/, "")}${trimmed}`;
   }
 
