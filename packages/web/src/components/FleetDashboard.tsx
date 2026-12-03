@@ -15,7 +15,19 @@ import {
   applyInstalledAgentDefaults,
   createDefaultFactory,
 } from "@orca-software-factory/core/schema";
-import { FolderInput, Pause, Play, Plus, Settings2 } from "lucide-react";
+import {
+  Code2,
+  Factory,
+  FolderGit2,
+  FolderInput,
+  FolderOpen,
+  Layers,
+  Pause,
+  Play,
+  Plus,
+  ScanEye,
+  Settings2,
+} from "lucide-react";
 import { useState } from "react";
 import type { DiscoveryData } from "../api.ts";
 import {
@@ -24,6 +36,13 @@ import {
   useSaveFactory,
   useToggleFactory,
 } from "../queries.ts";
+import {
+  INTAKE_SOURCE_ICONS,
+  ISOLATION_TIER_ICONS,
+  IconBadge,
+  SYNC_STATUS_ICONS,
+  getBlueprintIcon,
+} from "./icons.tsx";
 
 function slugify(input: string): string {
   return (
@@ -74,12 +93,17 @@ export function FleetDashboard({
   const repoOptions = (discovery?.repos ?? []).map((r) => ({
     value: r.path || r.id,
     label: r.github ? `${r.name} (${r.github})` : r.name,
+    icon: <FolderGit2 size={15} />,
   }));
 
-  const blueprintOptions = blueprints.map((b) => ({
-    value: b.id,
-    label: b.name,
-  }));
+  const blueprintOptions = blueprints.map((b) => {
+    const BlueprintIcon = getBlueprintIcon(b.id);
+    return {
+      value: b.id,
+      label: b.name,
+      icon: <BlueprintIcon size={15} />,
+    };
+  });
 
   const handleCreate = () => {
     const matchedRepo = discovery?.repos.find(
@@ -131,12 +155,15 @@ export function FleetDashboard({
   return (
     <VStack gap={4}>
       <HStack justify="between" align="center" wrap="wrap" gap={2}>
-        <VStack gap={1}>
-          <Heading level={2}>Repository Factories</Heading>
-          <Text size="sm" color="secondary">
-            Configure multi-stage Issue → PR pipelines across any Orca-registered repository.
-          </Text>
-        </VStack>
+        <HStack gap={3} align="center">
+          <IconBadge icon={Layers} />
+          <VStack gap={0}>
+            <Heading level={2}>Repository Factories</Heading>
+            <Text size="sm" color="secondary">
+              Configure multi-stage Issue → PR pipelines across any Orca-registered repository.
+            </Text>
+          </VStack>
+        </HStack>
         <HStack gap={2}>
           <Button
             label="Import YAML"
@@ -156,6 +183,7 @@ export function FleetDashboard({
       {factories.length === 0 ? (
         <Card padding={6}>
           <EmptyState
+            icon={<Factory size={32} />}
             title="No software factories configured yet"
             description="Create a factory for any repository registered in Orca, or import an existing .orca-factory.yaml."
             actions={
@@ -172,21 +200,54 @@ export function FleetDashboard({
         <VStack gap={3}>
           {factories.map((rec) => {
             const st = STATUS_STYLE[rec.status];
+            const StatusIcon = SYNC_STATUS_ICONS[rec.status];
+            const SourceIcon = INTAKE_SOURCE_ICONS[rec.config.intake.source];
+            const TierIcon = ISOLATION_TIER_ICONS[rec.config.workspace.isolationTier];
             return (
               <Card key={rec.config.id} padding={4}>
                 <HStack justify="between" align="center" wrap="wrap" gap={3}>
                   <VStack gap={1}>
                     <HStack gap={2} align="center" wrap="wrap">
+                      <IconBadge icon={Factory} size="sm" />
                       <Heading level={3}>{rec.config.name}</Heading>
-                      <Badge label={st.label} variant={st.variant} />
-                      <Badge label={rec.config.intake.source.toUpperCase()} variant="neutral" />
-                      <Badge label={rec.config.workspace.isolationTier} variant="info" />
+                      <Badge
+                        label={st.label}
+                        icon={<StatusIcon size={12} />}
+                        variant={st.variant}
+                      />
+                      <Badge
+                        label={rec.config.intake.source.toUpperCase()}
+                        icon={<SourceIcon size={12} />}
+                        variant="neutral"
+                      />
+                      <Badge
+                        label={rec.config.workspace.isolationTier}
+                        icon={<TierIcon size={12} />}
+                        variant="info"
+                      />
                     </HStack>
-                    <Text size="sm" color="secondary">
-                      {rec.config.repo.github || rec.config.repo.orcaSelector} · Implementer:{" "}
-                      {rec.config.implementer.agent}
-                      {rec.config.review.enabled ? ` · Reviewer: ${rec.config.review.agent}` : ""}
-                    </Text>
+                    <HStack gap={3} align="center" wrap="wrap">
+                      <HStack gap={1} align="center">
+                        <FolderGit2 size={13} />
+                        <Text size="sm" color="secondary">
+                          {rec.config.repo.github || rec.config.repo.orcaSelector}
+                        </Text>
+                      </HStack>
+                      <HStack gap={1} align="center">
+                        <Code2 size={13} />
+                        <Text size="sm" color="secondary">
+                          Implementer: {rec.config.implementer.agent}
+                        </Text>
+                      </HStack>
+                      {rec.config.review.enabled && (
+                        <HStack gap={1} align="center">
+                          <ScanEye size={13} />
+                          <Text size="sm" color="secondary">
+                            Reviewer: {rec.config.review.agent}
+                          </Text>
+                        </HStack>
+                      )}
+                    </HStack>
                   </VStack>
 
                   <HStack gap={2} wrap="wrap">
@@ -247,6 +308,7 @@ export function FleetDashboard({
               {repoOptions.length > 0 ? (
                 <Selector
                   label="Orca repository"
+                  startIcon={<FolderGit2 size={15} />}
                   options={repoOptions}
                   value={selectedRepoPath}
                   onChange={(v) => {
@@ -259,6 +321,7 @@ export function FleetDashboard({
               ) : (
                 <TextInput
                   label="Orca repo selector"
+                  startIcon={<FolderGit2 size={15} />}
                   value={customRepoSelector}
                   onChange={setCustomRepoSelector}
                   placeholder="name:my-repo or path:/abs/path"
@@ -266,6 +329,7 @@ export function FleetDashboard({
               )}
               <TextInput
                 label="Factory display name"
+                startIcon={<Factory size={15} />}
                 value={factoryName}
                 onChange={setFactoryName}
                 placeholder="e.g. Core API Factory"
@@ -280,6 +344,7 @@ export function FleetDashboard({
                 <Button label="Cancel" variant="secondary" onClick={() => setCreateOpen(false)} />
                 <Button
                   label="Create Factory"
+                  icon={<Plus size={15} />}
                   type="submit"
                   variant="primary"
                   isDisabled={!factoryName.trim() && !selectedRepoPath}
@@ -305,6 +370,7 @@ export function FleetDashboard({
             <VStack gap={3} paddingInline={4} paddingBlockEnd={4}>
               <TextInput
                 label="Repository local path"
+                startIcon={<FolderOpen size={15} />}
                 value={importPath}
                 onChange={setImportPath}
                 placeholder="/path/to/your/repo"
@@ -313,6 +379,7 @@ export function FleetDashboard({
                 <Button label="Cancel" variant="secondary" onClick={() => setImportOpen(false)} />
                 <Button
                   label="Import"
+                  icon={<FolderInput size={15} />}
                   type="submit"
                   variant="primary"
                   isDisabled={!importPath.trim()}

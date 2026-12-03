@@ -4,6 +4,19 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { FACTORY_STAGES, type FactoryConfig, type StageId } from "@orca-software-factory/core/schema";
 import * as stylex from "@stylexjs/stylex";
+import {
+  AlertTriangle,
+  Bot,
+  CheckSquare,
+  GitPullRequest,
+  GitPullRequestDraft,
+  type LucideIcon,
+  PauseCircle,
+  Radar,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import { INTAKE_SOURCE_ICONS, ISOLATION_TIER_ICONS, STAGE_ICONS } from "./icons.tsx";
 
 const s = stylex.create({
   strip: {
@@ -29,6 +42,15 @@ const s = stylex.create({
   stepBtnActive: {
     borderColor: "var(--factory-accent)",
     backgroundColor: "var(--factory-accent-soft)",
+  },
+  stepIcon: {
+    color: "var(--factory-muted)",
+    display: "inline-flex",
+    alignItems: "center",
+    flexShrink: 0,
+  },
+  stepIconActive: {
+    color: "var(--factory-accent)",
   },
   stepNum: {
     fontSize: 11,
@@ -59,36 +81,62 @@ const ISOLATION_TIER_LABELS: Record<FactoryConfig["workspace"]["isolationTier"],
 function stageSummary(
   stage: StageId,
   cfg: FactoryConfig,
-): { label: string; detail?: string; enabled: boolean } {
+): { label: string; detail?: string; enabled: boolean; icon: LucideIcon } {
   switch (stage) {
     case "intake":
       return {
         label: INTAKE_SOURCE_LABELS[cfg.intake.source],
         detail: `${cfg.intake.source} · ${cfg.intake.triggerMode}`,
         enabled: true,
+        icon: INTAKE_SOURCE_ICONS[cfg.intake.source],
       };
     case "guardrails":
-      return { label: cfg.guardrails.fenceUntrustedInput ? "Fenced" : "Unfenced", enabled: true };
+      return {
+        label: cfg.guardrails.fenceUntrustedInput ? "Fenced" : "Unfenced",
+        enabled: true,
+        icon: cfg.guardrails.fenceUntrustedInput ? ShieldCheck : ShieldAlert,
+      };
     case "workspace":
       return {
         label: ISOLATION_TIER_LABELS[cfg.workspace.isolationTier],
         detail: cfg.workspace.isolationTier,
         enabled: true,
+        icon: ISOLATION_TIER_ICONS[cfg.workspace.isolationTier],
       };
     case "triage":
-      return { label: cfg.triage.enabled ? cfg.triage.agent : "Off", enabled: cfg.triage.enabled };
+      return {
+        label: cfg.triage.enabled ? cfg.triage.agent : "Off",
+        enabled: cfg.triage.enabled,
+        icon: cfg.triage.enabled ? Bot : PauseCircle,
+      };
     case "implementer":
-      return { label: cfg.implementer.agent, enabled: true };
+      return { label: cfg.implementer.agent, enabled: true, icon: Bot };
     case "verification": {
       const count = cfg.verification.commands.length + (cfg.verification.holdouts.enabled ? 1 : 0);
-      return { label: `${count} gate${count === 1 ? "" : "s"}`, enabled: count > 0 };
+      return {
+        label: `${count} gate${count === 1 ? "" : "s"}`,
+        enabled: count > 0,
+        icon: count > 0 ? CheckSquare : AlertTriangle,
+      };
     }
     case "review":
-      return { label: cfg.review.enabled ? cfg.review.agent : "Off", enabled: cfg.review.enabled };
+      return {
+        label: cfg.review.enabled ? cfg.review.agent : "Off",
+        enabled: cfg.review.enabled,
+        icon: cfg.review.enabled ? Bot : PauseCircle,
+      };
     case "publishing":
-      return { label: cfg.publishing.draftPr ? "Draft PR" : "Ready PR", enabled: true };
+      return {
+        label: cfg.publishing.draftPr ? "Draft PR" : "Ready PR",
+        enabled: true,
+        icon: cfg.publishing.draftPr ? GitPullRequestDraft : GitPullRequest,
+      };
     case "prWatch":
-      return { label: cfg.prWatch.enabled ? "watch-pr" : "Off", enabled: cfg.prWatch.enabled };
+      return {
+        label: cfg.prWatch.enabled ? "watch-pr" : "Off",
+        enabled: cfg.prWatch.enabled,
+        icon: cfg.prWatch.enabled ? Radar : PauseCircle,
+      };
   }
 }
 
@@ -106,6 +154,8 @@ export function StageStrip({
       {FACTORY_STAGES.map((stage) => {
         const info = stageSummary(stage.id, config);
         const isActive = stage.id === activeStage;
+        const StageIcon = STAGE_ICONS[stage.id];
+        const SummaryIcon = info.icon;
         return (
           <button
             key={stage.id}
@@ -117,14 +167,18 @@ export function StageStrip({
             {...stylex.props(s.stepBtn, isActive && s.stepBtnActive)}
           >
             <VStack gap={1}>
-              <HStack align="center" gap={1}>
+              <HStack align="center" justify="between" gap={1}>
+                <span {...stylex.props(s.stepIcon, isActive && s.stepIconActive)}>
+                  <StageIcon size={14} />
+                </span>
                 <span {...stylex.props(s.stepNum)}>0{stage.step}</span>
-                <Text weight="semibold" size="sm" xstyle={s.stepTitle}>
-                  {stage.shortTitle}
-                </Text>
               </HStack>
+              <Text weight="semibold" size="sm" xstyle={s.stepTitle}>
+                {stage.shortTitle}
+              </Text>
               <Badge
                 label={info.label}
+                icon={<SummaryIcon size={11} />}
                 variant={info.enabled ? (isActive ? "info" : "neutral") : "warning"}
               />
             </VStack>

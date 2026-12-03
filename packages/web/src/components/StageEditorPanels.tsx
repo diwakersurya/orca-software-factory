@@ -11,50 +11,160 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { FactoryConfig, StageId } from "@orca-software-factory/core";
-import { Plus, Trash2 } from "lucide-react";
+import { FACTORY_STAGES, type FactoryConfig, type StageId } from "@orca-software-factory/core/schema";
+import {
+  Activity,
+  AlertOctagon,
+  AlertTriangle,
+  ArrowRightLeft,
+  BookOpen,
+  Bot,
+  CalendarClock,
+  Camera,
+  CheckCircle2,
+  CircleDot,
+  ClipboardCheck,
+  Clock,
+  Cpu,
+  Eye,
+  FileCheck2,
+  FileCode2,
+  FileDiff,
+  FileLock2,
+  Files,
+  FolderGit2,
+  FolderLock,
+  GitBranch,
+  GitBranchPlus,
+  GitMerge,
+  GitPullRequestDraft,
+  Globe,
+  HelpCircle,
+  Kanban,
+  Link,
+  ListChecks,
+  Lock,
+  MessageCircleQuestion,
+  MessageSquareReply,
+  MessageSquareText,
+  Monitor,
+  Package,
+  PlayCircle,
+  Plug,
+  Plus,
+  Radar,
+  Repeat,
+  RotateCcw,
+  ScanEye,
+  ScanSearch,
+  ScrollText,
+  Search,
+  ShieldAlert,
+  ShieldBan,
+  ShieldCheck,
+  Sparkles,
+  Tag,
+  Tags,
+  Terminal,
+  Timer,
+  Trash2,
+  Type,
+  Users,
+  Wrench,
+  Zap,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import type { DiscoveryData } from "../api.ts";
+import {
+  EFFORT_ICONS,
+  ISOLATION_TIER_ICONS,
+  IconBadge,
+  MERGE_POLICY_ICONS,
+  SETUP_POLICY_ICONS,
+  STAGE_ICONS,
+  TRIGGER_MODE_ICONS,
+} from "./icons.tsx";
 
-const EFFORT_OPTIONS = [
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
-];
+const STAGE_BY_ID = Object.fromEntries(FACTORY_STAGES.map((s) => [s.id, s])) as Record<
+  StageId,
+  (typeof FACTORY_STAGES)[number]
+>;
 
-const TRIGGER_OPTIONS = [
-  { value: "precheck", label: "Scheduled precheck (works for your own issues)" },
-  { value: "bot_event", label: "Orca Bot event (teammates' issues / @mentions)" },
-  { value: "webhook", label: "Orca Bot webhook (instant push for any author)" },
-];
+const EFFORT_OPTIONS = (
+  [
+    { value: "low", label: "Low" },
+    { value: "medium", label: "Medium" },
+    { value: "high", label: "High" },
+  ] as const
+).map((opt) => {
+  const OptIcon = EFFORT_ICONS[opt.value];
+  return { ...opt, icon: <OptIcon size={15} /> };
+});
 
-const ISOLATION_OPTIONS = [
-  { value: "local-worktree", label: "Tier 1 — Local Worktree + OS Sandbox (personal repos)" },
-  { value: "docker-recipe", label: "Tier 2 — Local Docker Container via Orca Recipe (recommended)" },
-  { value: "cloud-recipe", label: "Tier 3 — Ephemeral Cloud VM via Orca Recipe (public repos)" },
-];
+const TRIGGER_OPTIONS = (
+  [
+    { value: "precheck", label: "Scheduled precheck (works for your own issues)" },
+    { value: "bot_event", label: "Orca Bot event (teammates' issues / @mentions)" },
+    { value: "webhook", label: "Orca Bot webhook (instant push for any author)" },
+  ] as const
+).map((opt) => {
+  const OptIcon = TRIGGER_MODE_ICONS[opt.value];
+  return { ...opt, icon: <OptIcon size={15} /> };
+});
 
-const SETUP_POLICY_OPTIONS = [
-  { value: "run", label: "Run repo setup hook" },
-  { value: "skip", label: "Skip repo setup hook" },
-  { value: "inherit", label: "Inherit repo default" },
-];
+const ISOLATION_OPTIONS = (
+  [
+    { value: "local-worktree", label: "Tier 1 — Local Worktree + OS Sandbox (personal repos)" },
+    {
+      value: "docker-recipe",
+      label: "Tier 2 — Local Docker Container via Orca Recipe (recommended)",
+    },
+    { value: "cloud-recipe", label: "Tier 3 — Ephemeral Cloud VM via Orca Recipe (public repos)" },
+  ] as const
+).map((opt) => {
+  const OptIcon = ISOLATION_TIER_ICONS[opt.value];
+  return { ...opt, icon: <OptIcon size={15} /> };
+});
 
-const MERGE_POLICY_OPTIONS = [
-  { value: "human", label: "Human approval required (default)" },
-  { value: "auto_when_green", label: "Auto-merge when all CI checks pass" },
-];
+const SETUP_POLICY_OPTIONS = (
+  [
+    { value: "run", label: "Run repo setup hook" },
+    { value: "skip", label: "Skip repo setup hook" },
+    { value: "inherit", label: "Inherit repo default" },
+  ] as const
+).map((opt) => {
+  const OptIcon = SETUP_POLICY_ICONS[opt.value];
+  return { ...opt, icon: <OptIcon size={15} /> };
+});
+
+const MERGE_POLICY_OPTIONS = (
+  [
+    { value: "human", label: "Human approval required (default)" },
+    { value: "auto_when_green", label: "Auto-merge when all CI checks pass" },
+  ] as const
+).map((opt) => {
+  const OptIcon = MERGE_POLICY_ICONS[opt.value];
+  return { ...opt, icon: <OptIcon size={15} /> };
+});
 
 function agentOptions(discovery?: DiscoveryData) {
   const list = discovery?.agents ?? [];
   const defaults = ["claude", "codex", "antigravity", "cursor"];
-  const map = new Map<string, string>();
+  const map = new Map<string, { label: string; installed: boolean }>();
   for (const a of list) {
-    map.set(a.id, a.installed ? `${a.name} (installed)` : `${a.name} (not detected)`);
+    map.set(a.id, {
+      label: a.installed ? `${a.name} (installed)` : `${a.name} (not detected)`,
+      installed: a.installed,
+    });
   }
   for (const id of defaults) {
-    if (!map.has(id)) map.set(id, id);
+    if (!map.has(id)) map.set(id, { label: id, installed: false });
   }
-  return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  return Array.from(map.entries()).map(([value, meta]) => ({
+    value,
+    label: meta.label,
+    icon: meta.installed ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />,
+  }));
 }
 
 function splitLines(value: string): string[] {
@@ -69,6 +179,32 @@ function splitComma(value: string): string[] {
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
+}
+
+function StageHeader({
+  stage,
+  heading,
+  right,
+}: {
+  stage: StageId;
+  heading: string;
+  right?: ReactNode;
+}) {
+  const meta = STAGE_BY_ID[stage];
+  return (
+    <HStack justify="between" align="center" wrap="wrap" gap={3}>
+      <HStack gap={3} align="center">
+        <IconBadge icon={STAGE_ICONS[stage]} />
+        <VStack gap={0}>
+          <Heading level={3}>{heading}</Heading>
+          <Text size="sm" color="secondary">
+            {meta.description}
+          </Text>
+        </VStack>
+      </HStack>
+      {right}
+    </HStack>
+  );
 }
 
 export function StageEditorPanels({
@@ -86,16 +222,18 @@ export function StageEditorPanels({
   const jiraConnections = (discovery?.jiraConnections ?? []).map((c) => ({
     value: c.id,
     label: c.baseUrl ? `${c.name} (${c.baseUrl})` : c.name,
+    icon: <Plug size={15} />,
   }));
 
   if (stage === "intake") {
     return (
       <Card padding={4}>
         <VStack gap={4}>
-          <Heading level={3}>1. Intake & Triggers</Heading>
+          <StageHeader stage="intake" heading="1. Intake & Triggers" />
           <HStack gap={2} wrap="wrap" align="center">
             <Button
               label="GitHub Issues"
+              icon={<CircleDot size={15} />}
               variant={config.intake.source === "github" ? "primary" : "secondary"}
               onClick={() =>
                 onChange({ ...config, intake: { ...config.intake, source: "github" } })
@@ -103,6 +241,7 @@ export function StageEditorPanels({
             />
             <Button
               label="Jira (Orca Connector)"
+              icon={<Kanban size={15} />}
               variant={config.intake.source === "jira" ? "primary" : "secondary"}
               onClick={() =>
                 onChange({ ...config, intake: { ...config.intake, source: "jira" } })
@@ -110,7 +249,12 @@ export function StageEditorPanels({
             />
             <Tooltip content="Linear pickers are modeled in the schema and planned for Phase 2.">
               <span>
-                <Button label="Linear (Soon)" variant="secondary" isDisabled />
+                <Button
+                  label="Linear (Soon)"
+                  icon={<Sparkles size={15} />}
+                  variant="secondary"
+                  isDisabled
+                />
               </span>
             </Tooltip>
           </HStack>
@@ -134,6 +278,7 @@ export function StageEditorPanels({
           {config.intake.triggerMode === "precheck" ? (
             <TextInput
               label="Poll schedule (5-field cron or preset)"
+              startIcon={<CalendarClock size={15} />}
               value={config.intake.schedule}
               onChange={(schedule) =>
                 onChange({ ...config, intake: { ...config.intake, schedule } })
@@ -144,6 +289,7 @@ export function StageEditorPanels({
             <HStack gap={3} wrap="wrap">
               <TextInput
                 label="Orca Bot name"
+                startIcon={<Bot size={15} />}
                 value={config.intake.botName ?? ""}
                 onChange={(v) =>
                   onChange({ ...config, intake: { ...config.intake, botName: v || null } })
@@ -152,6 +298,7 @@ export function StageEditorPanels({
               />
               <TextInput
                 label="Event rule"
+                startIcon={<Zap size={15} />}
                 value={config.intake.eventRule}
                 onChange={(eventRule) =>
                   onChange({ ...config, intake: { ...config.intake, eventRule } })
@@ -163,16 +310,21 @@ export function StageEditorPanels({
 
           {config.intake.source === "github" ? (
             <VStack gap={3}>
-              <Text weight="semibold">GitHub Label State Machine</Text>
+              <HStack gap={2} align="center">
+                <Tag size={15} />
+                <Text weight="semibold">GitHub Label State Machine</Text>
+              </HStack>
               <HStack gap={3} wrap="wrap">
                 <TextInput
                   label="GitHub repo (owner/name)"
+                  startIcon={<FolderGit2 size={15} />}
                   value={config.repo.github}
                   onChange={(github) => onChange({ ...config, repo: { ...config.repo, github } })}
                   placeholder="owner/repo"
                 />
                 <TextInput
                   label="Trigger label"
+                  startIcon={<PlayCircle size={15} />}
                   value={config.intake.github.labels.trigger}
                   onChange={(trigger) =>
                     onChange({
@@ -186,6 +338,7 @@ export function StageEditorPanels({
                 />
                 <TextInput
                   label="In-progress label"
+                  startIcon={<Activity size={15} />}
                   value={config.intake.github.labels.inProgress}
                   onChange={(inProgress) =>
                     onChange({
@@ -199,6 +352,7 @@ export function StageEditorPanels({
                 />
                 <TextInput
                   label="In-review label"
+                  startIcon={<Eye size={15} />}
                   value={config.intake.github.labels.inReview}
                   onChange={(inReview) =>
                     onChange({
@@ -212,6 +366,7 @@ export function StageEditorPanels({
                 />
                 <TextInput
                   label="Needs-info label"
+                  startIcon={<HelpCircle size={15} />}
                   value={config.intake.github.labels.needsInfo}
                   onChange={(needsInfo) =>
                     onChange({
@@ -227,10 +382,14 @@ export function StageEditorPanels({
             </VStack>
           ) : (
             <VStack gap={3}>
-              <Text weight="semibold">Jira Queue & Transitions (via `orca jira`)</Text>
+              <HStack gap={2} align="center">
+                <Kanban size={15} />
+                <Text weight="semibold">Jira Queue & Transitions (via `orca jira`)</Text>
+              </HStack>
               {jiraConnections.length > 0 ? (
                 <Selector
                   label="Saved Jira connection"
+                  startIcon={<Plug size={15} />}
                   options={jiraConnections}
                   value={config.intake.jira.connection ?? ""}
                   onChange={(v) =>
@@ -246,6 +405,7 @@ export function StageEditorPanels({
               ) : (
                 <TextInput
                   label="Jira connection name (optional)"
+                  startIcon={<Plug size={15} />}
                   value={config.intake.jira.connection ?? ""}
                   onChange={(v) =>
                     onChange({
@@ -261,6 +421,7 @@ export function StageEditorPanels({
               )}
               <TextInput
                 label="JQL filter"
+                startIcon={<Search size={15} />}
                 value={config.intake.jira.jql}
                 onChange={(jql) =>
                   onChange({
@@ -272,6 +433,7 @@ export function StageEditorPanels({
               <HStack gap={3} wrap="wrap">
                 <TextInput
                   label="In-progress transition"
+                  startIcon={<ArrowRightLeft size={15} />}
                   value={config.intake.jira.transitions.inProgress}
                   onChange={(inProgress) =>
                     onChange({
@@ -288,6 +450,7 @@ export function StageEditorPanels({
                 />
                 <TextInput
                   label="In-review transition"
+                  startIcon={<ArrowRightLeft size={15} />}
                   value={config.intake.jira.transitions.inReview}
                   onChange={(inReview) =>
                     onChange({
@@ -304,6 +467,7 @@ export function StageEditorPanels({
                 />
                 <TextInput
                   label="Needs-info transition"
+                  startIcon={<ArrowRightLeft size={15} />}
                   value={config.intake.jira.transitions.needsInfo}
                   onChange={(needsInfo) =>
                     onChange({
@@ -321,6 +485,7 @@ export function StageEditorPanels({
               </HStack>
               <Switch
                 label="Post PR link & QA summary back to Jira ticket"
+                labelIcon={<MessageSquareText size={15} />}
                 value={config.intake.jira.commentPrLink}
                 onChange={(commentPrLink) =>
                   onChange({
@@ -340,9 +505,10 @@ export function StageEditorPanels({
     return (
       <Card padding={4}>
         <VStack gap={4}>
-          <Heading level={3}>2. Security & Guardrails</Heading>
+          <StageHeader stage="guardrails" heading="2. Security & Guardrails" />
           <Switch
             label="Fence untrusted input (treat issue titles, bodies, and comments strictly as data)"
+            labelIcon={<ShieldAlert size={15} />}
             value={config.guardrails.fenceUntrustedInput}
             onChange={(fenceUntrustedInput) =>
               onChange({ ...config, guardrails: { ...config.guardrails, fenceUntrustedInput } })
@@ -350,6 +516,7 @@ export function StageEditorPanels({
           />
           <TextArea
             label="Protected paths (one glob per line — agent is forbidden from editing)"
+            startIcon={<FileLock2 size={15} />}
             value={config.guardrails.protectedPaths.join("\n")}
             onChange={(val) =>
               onChange({
@@ -361,6 +528,7 @@ export function StageEditorPanels({
           <HStack gap={3} wrap="wrap">
             <TextInput
               label="Max changed files"
+              startIcon={<Files size={15} />}
               inputMode="numeric"
               value={String(config.guardrails.maxChangedFiles)}
               onChange={(v) =>
@@ -372,6 +540,7 @@ export function StageEditorPanels({
             />
             <TextInput
               label="Max changed lines"
+              startIcon={<FileDiff size={15} />}
               inputMode="numeric"
               value={String(config.guardrails.maxChangedLines)}
               onChange={(v) =>
@@ -383,6 +552,7 @@ export function StageEditorPanels({
             />
             <TextInput
               label="Run timeout (minutes)"
+              startIcon={<Timer size={15} />}
               inputMode="numeric"
               value={String(config.guardrails.timeoutMinutes)}
               onChange={(v) =>
@@ -396,6 +566,7 @@ export function StageEditorPanels({
           <HStack gap={4} wrap="wrap">
             <Switch
               label="Allow force-push"
+              labelIcon={<AlertOctagon size={15} />}
               value={config.guardrails.allowForcePush}
               onChange={(allowForcePush) =>
                 onChange({ ...config, guardrails: { ...config.guardrails, allowForcePush } })
@@ -403,6 +574,7 @@ export function StageEditorPanels({
             />
             <Switch
               label="Allow direct push to base branch"
+              labelIcon={<ShieldBan size={15} />}
               value={config.guardrails.allowPushToBaseBranch}
               onChange={(allowPushToBaseBranch) =>
                 onChange({
@@ -421,7 +593,7 @@ export function StageEditorPanels({
     return (
       <Card padding={4}>
         <VStack gap={4}>
-          <Heading level={3}>3. Workspace & Sandboxing</Heading>
+          <StageHeader stage="workspace" heading="3. Workspace & Sandboxing" />
           <Selector
             label="Isolation tier"
             options={ISOLATION_OPTIONS}
@@ -446,6 +618,7 @@ export function StageEditorPanels({
           <HStack gap={3} wrap="wrap">
             <TextInput
               label="Base branch"
+              startIcon={<GitBranch size={15} />}
               value={config.repo.defaultBaseBranch}
               onChange={(defaultBaseBranch) =>
                 onChange({ ...config, repo: { ...config.repo, defaultBaseBranch } })
@@ -453,6 +626,7 @@ export function StageEditorPanels({
             />
             <TextInput
               label="Branch naming template"
+              startIcon={<GitBranchPlus size={15} />}
               value={config.workspace.branchTemplate}
               onChange={(branchTemplate) =>
                 onChange({ ...config, workspace: { ...config.workspace, branchTemplate } })
@@ -461,6 +635,7 @@ export function StageEditorPanels({
             {config.workspace.isolationTier !== "local-worktree" && (
               <TextInput
                 label="Orca environment recipe ID"
+                startIcon={<Package size={15} />}
                 value={config.workspace.environmentRecipe ?? ""}
                 onChange={(v) =>
                   onChange({
@@ -489,6 +664,7 @@ export function StageEditorPanels({
           />
           <Switch
             label="Auto-cleanup worktree after PR merge"
+            labelIcon={<Trash2 size={15} />}
             value={config.workspace.cleanupOnMerge}
             onChange={(cleanupOnMerge) =>
               onChange({ ...config, workspace: { ...config.workspace, cleanupOnMerge } })
@@ -503,19 +679,24 @@ export function StageEditorPanels({
     return (
       <Card padding={4}>
         <VStack gap={4}>
-          <HStack justify="between" align="center">
-            <Heading level={3}>4. Triage & Spec Gate</Heading>
-            <Switch
-              label="Enable triage gate"
-              value={config.triage.enabled}
-              onChange={(enabled) =>
-                onChange({ ...config, triage: { ...config.triage, enabled } })
-              }
-            />
-          </HStack>
+          <StageHeader
+            stage="triage"
+            heading="4. Triage & Spec Gate"
+            right={
+              <Switch
+                label="Enable triage gate"
+                labelIcon={<ScanSearch size={15} />}
+                value={config.triage.enabled}
+                onChange={(enabled) =>
+                  onChange({ ...config, triage: { ...config.triage, enabled } })
+                }
+              />
+            }
+          />
           <HStack gap={3} wrap="wrap">
             <Selector
               label="Triage agent (installed)"
+              startIcon={<Bot size={15} />}
               options={agents}
               value={config.triage.agent}
               isDisabled={!config.triage.enabled}
@@ -525,6 +706,7 @@ export function StageEditorPanels({
             />
             <TextInput
               label="Model override (optional)"
+              startIcon={<Cpu size={15} />}
               value={config.triage.model}
               isDisabled={!config.triage.enabled}
               onChange={(model) => onChange({ ...config, triage: { ...config.triage, model } })}
@@ -546,6 +728,7 @@ export function StageEditorPanels({
           </HStack>
           <Switch
             label="Comment clarifying questions on ambiguous issues and stop"
+            labelIcon={<MessageCircleQuestion size={15} />}
             value={config.triage.commentOnAmbiguous}
             isDisabled={!config.triage.enabled}
             onChange={(commentOnAmbiguous) =>
@@ -554,6 +737,7 @@ export function StageEditorPanels({
           />
           <Switch
             label="Require explicit acceptance criteria before coding"
+            labelIcon={<ListChecks size={15} />}
             value={config.triage.requireAcceptanceCriteria}
             isDisabled={!config.triage.enabled}
             onChange={(requireAcceptanceCriteria) =>
@@ -562,6 +746,7 @@ export function StageEditorPanels({
           />
           <TextArea
             label="Extra triage rules (optional)"
+            startIcon={<ScrollText size={15} />}
             value={config.triage.customInstructions}
             isDisabled={!config.triage.enabled}
             onChange={(customInstructions) =>
@@ -577,10 +762,11 @@ export function StageEditorPanels({
     return (
       <Card padding={4}>
         <VStack gap={4}>
-          <Heading level={3}>5. Implementation Stage (Coder Loop)</Heading>
+          <StageHeader stage="implementer" heading="5. Implementation Stage (Coder Loop)" />
           <HStack gap={3} wrap="wrap">
             <Selector
               label="Implementer agent (installed)"
+              startIcon={<Bot size={15} />}
               options={agents}
               value={config.implementer.agent}
               onChange={(v) =>
@@ -589,6 +775,7 @@ export function StageEditorPanels({
             />
             <TextInput
               label="Model override (optional)"
+              startIcon={<Cpu size={15} />}
               value={config.implementer.model}
               onChange={(model) =>
                 onChange({ ...config, implementer: { ...config.implementer, model } })
@@ -612,6 +799,7 @@ export function StageEditorPanels({
             />
             <TextInput
               label="Max verification retries"
+              startIcon={<RotateCcw size={15} />}
               inputMode="numeric"
               value={String(config.implementer.maxRetries)}
               onChange={(v) =>
@@ -624,6 +812,7 @@ export function StageEditorPanels({
           </HStack>
           <TextInput
             label="Context instruction files (comma-separated)"
+            startIcon={<BookOpen size={15} />}
             value={config.implementer.contextFiles.join(", ")}
             onChange={(v) =>
               onChange({
@@ -634,6 +823,7 @@ export function StageEditorPanels({
           />
           <TextInput
             label="Extra agent CLI args (optional)"
+            startIcon={<Terminal size={15} />}
             value={config.implementer.extraAgentArgs}
             onChange={(extraAgentArgs) =>
               onChange({ ...config, implementer: { ...config.implementer, extraAgentArgs } })
@@ -642,6 +832,7 @@ export function StageEditorPanels({
           />
           <TextArea
             label="Additional implementation prompt instructions (optional)"
+            startIcon={<FileCode2 size={15} />}
             value={config.implementer.promptTemplate}
             onChange={(promptTemplate) =>
               onChange({ ...config, implementer: { ...config.implementer, promptTemplate } })
@@ -672,26 +863,38 @@ export function StageEditorPanels({
     return (
       <Card padding={4}>
         <VStack gap={4}>
-          <HStack justify="between" align="center">
-            <Heading level={3}>6. Verification, Holdouts & Browser QA</Heading>
-            <Button label="Add Check" icon={<Plus size={15} />} variant="secondary" size="sm" onClick={addCmd} />
-          </HStack>
+          <StageHeader
+            stage="verification"
+            heading="6. Verification, Holdouts & Browser QA"
+            right={
+              <Button
+                label="Add Check"
+                icon={<Plus size={15} />}
+                variant="secondary"
+                size="sm"
+                onClick={addCmd}
+              />
+            }
+          />
 
           <VStack gap={2}>
             {config.verification.commands.map((cmd, idx) => (
               <HStack key={idx} gap={2} align="end" wrap="wrap">
                 <TextInput
                   label="Check name"
+                  startIcon={<ClipboardCheck size={15} />}
                   value={cmd.name}
                   onChange={(name) => updateCmd(idx, { name })}
                 />
                 <TextInput
                   label="Shell command"
+                  startIcon={<Terminal size={15} />}
                   value={cmd.run}
                   onChange={(run) => updateCmd(idx, { run })}
                 />
                 <Switch
                   label="Required"
+                  labelIcon={<ShieldCheck size={14} />}
                   value={cmd.required}
                   onChange={(required) => updateCmd(idx, { required })}
                 />
@@ -708,13 +911,19 @@ export function StageEditorPanels({
 
           <Card padding={3}>
             <VStack gap={3}>
-              <HStack justify="between" align="center">
+              <HStack justify="between" align="center" wrap="wrap" gap={2}>
                 <HStack gap={2} align="center">
+                  <IconBadge icon={Lock} size="sm" tone="neutral" />
                   <Text weight="semibold">External Holdout Scenarios (Read-Only)</Text>
-                  <Badge label="Anti-reward-hacking" variant="info" />
+                  <Badge
+                    label="Anti-reward-hacking"
+                    icon={<ShieldCheck size={12} />}
+                    variant="info"
+                  />
                 </HStack>
                 <Switch
                   label="Enable holdouts"
+                  labelIcon={<FolderLock size={15} />}
                   value={config.verification.holdouts.enabled}
                   onChange={(enabled) =>
                     onChange({
@@ -731,6 +940,7 @@ export function StageEditorPanels({
                 <HStack gap={3} wrap="wrap">
                   <TextInput
                     label="External holdout path (outside repo worktree)"
+                    startIcon={<FolderLock size={15} />}
                     value={config.verification.holdouts.externalPath}
                     onChange={(externalPath) =>
                       onChange({
@@ -745,6 +955,7 @@ export function StageEditorPanels({
                   />
                   <TextInput
                     label="Holdout test command"
+                    startIcon={<Terminal size={15} />}
                     value={config.verification.holdouts.runCommand}
                     onChange={(runCommand) =>
                       onChange({
@@ -764,10 +975,14 @@ export function StageEditorPanels({
 
           <Card padding={3}>
             <VStack gap={3}>
-              <HStack justify="between" align="center">
-                <Text weight="semibold">Orca Browser QA</Text>
+              <HStack justify="between" align="center" wrap="wrap" gap={2}>
+                <HStack gap={2} align="center">
+                  <IconBadge icon={Monitor} size="sm" tone="neutral" />
+                  <Text weight="semibold">Orca Browser QA</Text>
+                </HStack>
                 <Switch
                   label="Enable browser QA"
+                  labelIcon={<Globe size={15} />}
                   value={config.verification.browserQa.enabled}
                   onChange={(enabled) =>
                     onChange({
@@ -784,6 +999,7 @@ export function StageEditorPanels({
                 <HStack gap={3} wrap="wrap">
                   <TextInput
                     label="App start command"
+                    startIcon={<Terminal size={15} />}
                     value={config.verification.browserQa.startCommand}
                     onChange={(startCommand) =>
                       onChange({
@@ -797,6 +1013,7 @@ export function StageEditorPanels({
                   />
                   <TextInput
                     label="URL to verify"
+                    startIcon={<Link size={15} />}
                     value={config.verification.browserQa.url}
                     onChange={(url) =>
                       onChange({
@@ -810,6 +1027,7 @@ export function StageEditorPanels({
                   />
                   <Switch
                     label="Attach screenshots to PR"
+                    labelIcon={<Camera size={15} />}
                     value={config.verification.browserQa.captureScreenshots}
                     onChange={(captureScreenshots) =>
                       onChange({
@@ -834,19 +1052,24 @@ export function StageEditorPanels({
     return (
       <Card padding={4}>
         <VStack gap={4}>
-          <HStack justify="between" align="center">
-            <Heading level={3}>7. Independent Review Stage</Heading>
-            <Switch
-              label="Enable independent reviewer"
-              value={config.review.enabled}
-              onChange={(enabled) =>
-                onChange({ ...config, review: { ...config.review, enabled } })
-              }
-            />
-          </HStack>
+          <StageHeader
+            stage="review"
+            heading="7. Independent Review Stage"
+            right={
+              <Switch
+                label="Enable independent reviewer"
+                labelIcon={<ScanEye size={15} />}
+                value={config.review.enabled}
+                onChange={(enabled) =>
+                  onChange({ ...config, review: { ...config.review, enabled } })
+                }
+              />
+            }
+          />
           <HStack gap={3} wrap="wrap">
             <Selector
               label="Reviewer agent (installed)"
+              startIcon={<Bot size={15} />}
               options={agents}
               value={config.review.agent}
               isDisabled={!config.review.enabled}
@@ -856,6 +1079,7 @@ export function StageEditorPanels({
             />
             <TextInput
               label="Model override (optional)"
+              startIcon={<Cpu size={15} />}
               value={config.review.model}
               isDisabled={!config.review.enabled}
               onChange={(model) => onChange({ ...config, review: { ...config.review, model } })}
@@ -876,6 +1100,7 @@ export function StageEditorPanels({
             />
             <TextInput
               label="Max review rounds"
+              startIcon={<Repeat size={15} />}
               inputMode="numeric"
               value={String(config.review.maxRounds)}
               isDisabled={!config.review.enabled}
@@ -889,6 +1114,7 @@ export function StageEditorPanels({
           </HStack>
           <TextArea
             label="Review checklist (one criterion per line)"
+            startIcon={<ListChecks size={15} />}
             value={config.review.checklist.join("\n")}
             isDisabled={!config.review.enabled}
             onChange={(val) =>
@@ -897,6 +1123,7 @@ export function StageEditorPanels({
           />
           <Switch
             label="Include review summary in PR description"
+            labelIcon={<MessageSquareText size={15} />}
             value={config.review.postSummaryToPr}
             isDisabled={!config.review.enabled}
             onChange={(postSummaryToPr) =>
@@ -912,10 +1139,11 @@ export function StageEditorPanels({
     return (
       <Card padding={4}>
         <VStack gap={4}>
-          <Heading level={3}>8. Publishing & PR Policy</Heading>
+          <StageHeader stage="publishing" heading="8. Publishing & PR Policy" />
           <HStack gap={4} wrap="wrap">
             <Switch
               label="Open as Draft PR"
+              labelIcon={<GitPullRequestDraft size={15} />}
               value={config.publishing.draftPr}
               onChange={(draftPr) =>
                 onChange({ ...config, publishing: { ...config.publishing, draftPr } })
@@ -923,6 +1151,7 @@ export function StageEditorPanels({
             />
             <Switch
               label="Include verification log in PR body"
+              labelIcon={<FileCheck2 size={15} />}
               value={config.publishing.includeVerificationLog}
               onChange={(includeVerificationLog) =>
                 onChange({
@@ -935,6 +1164,7 @@ export function StageEditorPanels({
           <HStack gap={3} wrap="wrap">
             <TextInput
               label="PR title template"
+              startIcon={<Type size={15} />}
               value={config.publishing.titleTemplate}
               onChange={(titleTemplate) =>
                 onChange({ ...config, publishing: { ...config.publishing, titleTemplate } })
@@ -942,6 +1172,7 @@ export function StageEditorPanels({
             />
             <TextInput
               label="PR labels (comma-separated)"
+              startIcon={<Tags size={15} />}
               value={config.publishing.prLabels.join(", ")}
               onChange={(v) =>
                 onChange({
@@ -952,6 +1183,7 @@ export function StageEditorPanels({
             />
             <TextInput
               label="Auto-request reviewers (comma-separated)"
+              startIcon={<Users size={15} />}
               value={config.publishing.reviewers.join(", ")}
               onChange={(v) =>
                 onChange({
@@ -984,19 +1216,24 @@ export function StageEditorPanels({
   return (
     <Card padding={4}>
       <VStack gap={4}>
-        <HStack justify="between" align="center">
-          <Heading level={3}>9. Post-PR CI & Review Watch (`watch-pr`)</Heading>
-          <Switch
-            label="Enable post-PR watch"
-            value={config.prWatch.enabled}
-            onChange={(enabled) =>
-              onChange({ ...config, prWatch: { ...config.prWatch, enabled } })
-            }
-          />
-        </HStack>
+        <StageHeader
+          stage="prWatch"
+          heading="9. Post-PR CI & Review Watch (`watch-pr`)"
+          right={
+            <Switch
+              label="Enable post-PR watch"
+              labelIcon={<Radar size={15} />}
+              value={config.prWatch.enabled}
+              onChange={(enabled) =>
+                onChange({ ...config, prWatch: { ...config.prWatch, enabled } })
+              }
+            />
+          }
+        />
         <HStack gap={3} wrap="wrap">
           <TextInput
             label="Orca Bot name (with GitHub connector)"
+            startIcon={<Bot size={15} />}
             value={config.prWatch.botName ?? ""}
             isDisabled={!config.prWatch.enabled}
             onChange={(v) =>
@@ -1006,6 +1243,7 @@ export function StageEditorPanels({
           />
           <Selector
             label="Fixer agent (installed)"
+            startIcon={<Wrench size={15} />}
             options={agents}
             value={config.prWatch.agent}
             isDisabled={!config.prWatch.enabled}
@@ -1015,6 +1253,7 @@ export function StageEditorPanels({
           />
           <TextInput
             label="Watch window (minutes)"
+            startIcon={<Clock size={15} />}
             inputMode="numeric"
             value={String(config.prWatch.watchWindowMinutes)}
             isDisabled={!config.prWatch.enabled}
@@ -1029,6 +1268,7 @@ export function StageEditorPanels({
         <HStack gap={4} wrap="wrap">
           <Switch
             label="Auto-fix failing CI"
+            labelIcon={<Wrench size={15} />}
             value={config.prWatch.autoFixCi}
             isDisabled={!config.prWatch.enabled}
             onChange={(autoFixCi) =>
@@ -1037,6 +1277,7 @@ export function StageEditorPanels({
           />
           <Switch
             label="Auto-resolve merge conflicts"
+            labelIcon={<GitMerge size={15} />}
             value={config.prWatch.autoResolveConflicts}
             isDisabled={!config.prWatch.enabled}
             onChange={(autoResolveConflicts) =>
@@ -1045,6 +1286,7 @@ export function StageEditorPanels({
           />
           <Switch
             label="Respond to human review comments"
+            labelIcon={<MessageSquareReply size={15} />}
             value={config.prWatch.respondToReviewComments}
             isDisabled={!config.prWatch.enabled}
             onChange={(respondToReviewComments) =>
