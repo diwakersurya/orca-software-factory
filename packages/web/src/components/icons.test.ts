@@ -14,12 +14,14 @@ import {
   DOCTOR_CHECK_ICONS,
   INTAKE_SOURCE_ICONS,
   ISOLATION_TIER_ICONS,
+  PREVIEW_MODE_ICONS,
   RUN_STAGE_ICONS,
   STAGE_ICONS,
   getBlueprintIcon,
   getDoctorCheckIcon,
   getRunStatusIcon,
 } from "./iconMap.ts";
+import { resolveClientUrl } from "../previewUrl.ts";
 
 describe("web icon mappings", () => {
   test("maps every factory stage to a distinct icon", () => {
@@ -55,6 +57,23 @@ describe("web icon mappings", () => {
     expect(ISOLATION_TIER_ICONS["local-worktree"]).toBeDefined();
     expect(ISOLATION_TIER_ICONS["docker-recipe"]).toBeDefined();
     expect(ISOLATION_TIER_ICONS["cloud-recipe"]).toBeDefined();
+    expect(PREVIEW_MODE_ICONS["local-static"]).toBeDefined();
+    expect(PREVIEW_MODE_ICONS["custom-command"]).toBeDefined();
+    expect(PREVIEW_MODE_ICONS["local-server"]).toBeDefined();
+  });
+
+  test("resolves client preview and PR URLs safely across localhost and Tailnet origins", () => {
+    expect(
+      resolveClientUrl("http://127.0.0.1:4820/previews/run-12/", "https://mac.tailnet.ts.net"),
+    ).toBe("https://mac.tailnet.ts.net/previews/run-12/");
+    expect(resolveClientUrl("/previews/run-12/", "https://mac.tailnet.ts.net")).toBe(
+      "https://mac.tailnet.ts.net/previews/run-12/",
+    );
+    expect(
+      resolveClientUrl("https://preview-123.pages.dev", "https://mac.tailnet.ts.net"),
+    ).toBe("https://preview-123.pages.dev/");
+    expect(resolveClientUrl("javascript:alert(1)", "http://127.0.0.1:4820")).toBeNull();
+    expect(resolveClientUrl("/previews/../secret", "http://127.0.0.1:4820")).toBeNull();
   });
 
   test("maps run status strings to semantic status icons", () => {

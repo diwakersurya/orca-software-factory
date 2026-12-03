@@ -5,9 +5,15 @@ import {
   GhAdapter,
   OrcaAdapter,
   compileFactory,
+  deletePreview,
   factoryConfigSchema,
+  hasLocalPreview,
+  isSafePreviewId,
+  listPreviews,
   readRunTelemetry,
+  resolvePreviewFile,
   runDoctor,
+  sanitizePreviewId,
 } from "@orca-software-factory/core";
 import app from "../../web/src/index.html";
 
@@ -299,7 +305,12 @@ const server = Bun.serve({
                 const telemetry = telemetryKey
                   ? await readRunTelemetry(telemetryKey, store.rootDir)
                   : null;
-                return { ...run, telemetry };
+                const previewUrl =
+                  telemetry?.previewUrl ??
+                  (telemetryKey && hasLocalPreview(telemetryKey, store.rootDir)
+                    ? `/previews/${sanitizePreviewId(telemetryKey)}/`
+                    : undefined);
+                return { ...run, telemetry, previewUrl };
               }),
             );
             return {
@@ -392,6 +403,57 @@ const server = Bun.serve({
         }
       },
     },
+
+    "/api/previews": {
+      GET: async () => {
+        const previews = await listPreviews(store.rootDir);
+        return json({
+          previews: previews.map((p) => ({
+            ...p,
+            url: `/previews/${p.previewId}/`,
+          })),
+        });
+      },
+    },
+
+    "/api/previews/:id": {
+      DELETE: async (req) => {
+        const id = req.params.id;
+        if (!isSafePreviewId(id)) {
+          return json({ error: "Invalid preview ID" }, 400);
+        }
+        const removed = await deletePreview(id, store.rootDir);
+        if (!removed) return json({ error: `Preview '${id}' not found` }, 404);
+        return json({ ok: true });
+      },
+    },
+  },
+  async fetch(req) {
+    const url = new URL(req.url);
+    if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/previews/")) {
+      const rest = url.pathname.slice("/previews/".length);
+      const slashIdx = rest.indexOf("/");
+      if (slashIdx === -1) {
+        const id = rest;
+        if (!isSafePreviewId(id) || !hasLocalPreview(id, store.rootDir)) {
+          return new Response("Preview not found", { status: 404 });
+        }
+        return Response.redirect(new URL(`/previews/${encodeURIComponent(id)}/`, req.url), 302);
+      }
+      const id = rest.slice(0, slashIdx);
+      const subpath = rest.slice(slashIdx + 1);
+      const filePath = await resolvePreviewFile(id, subpath, store.rootDir);
+      if (!filePath) {
+        return new Response("Preview file not found", { status: 404 });
+      }
+      return new Response(Bun.file(filePath), {
+        headers: {
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+    return new Response("Not Found", { status: 404 });
   },
   development: process.argv.includes("--dev")
     ? { hmr: true, console: true }

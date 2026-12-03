@@ -15,6 +15,7 @@ import {
   FolderOpen,
   GitBranch,
   GitPullRequest,
+  Globe,
   Layers,
   Link2,
   Monitor,
@@ -26,6 +27,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useState } from "react";
+import { resolveClientUrl } from "../previewUrl.ts";
 import { useOpenRunWorktree, useRunTerminal, useRunWorktree } from "../queries.ts";
 import { RUN_STAGE_ICONS, STAGE_RUN_STATUS_ICONS } from "./icons.tsx";
 
@@ -174,6 +176,18 @@ export function RunInspector({
   const openWorktreeUrl = run.workspaceId
     ? `${window.location.origin}/open-worktree?id=${encodeURIComponent(run.workspaceId)}`
     : null;
+  const prHref = resolveClientUrl(run.telemetry?.prUrl);
+  const previewHref = resolveClientUrl(run.previewUrl ?? run.telemetry?.previewUrl);
+
+  const copyPreviewUrl = async () => {
+    if (!previewHref) return;
+    try {
+      await navigator.clipboard.writeText(previewHref);
+      onNotify("Copied preview URL to clipboard.");
+    } catch {
+      onNotify("Could not copy preview URL to clipboard.", true);
+    }
+  };
 
   const copyWorktreeUrl = async () => {
     if (!openWorktreeUrl) return;
@@ -213,15 +227,34 @@ export function RunInspector({
                   variant="info"
                 />
               )}
-              {run.telemetry?.prUrl && (
+              {prHref && (
                 <a
-                  href={run.telemetry.prUrl}
+                  href={prHref}
                   target="_blank"
                   rel="noreferrer"
                   {...stylex.props(s.link)}
                 >
                   <GitPullRequest size={13} /> Open PR <ExternalLink size={12} />
                 </a>
+              )}
+              {previewHref && (
+                <HStack gap={1} align="center">
+                  <a
+                    href={previewHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    {...stylex.props(s.link)}
+                  >
+                    <Globe size={13} /> Open Preview <ExternalLink size={12} />
+                  </a>
+                  <Button
+                    label="Copy Preview"
+                    icon={<Copy size={12} />}
+                    size="sm"
+                    variant="ghost"
+                    onClick={copyPreviewUrl}
+                  />
+                </HStack>
               )}
             </HStack>
             {!run.telemetry && (

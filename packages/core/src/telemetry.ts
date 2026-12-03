@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, appendFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { sanitizePreviewUrl } from "./preview.ts";
 
 export const FACTORY_STAGE_IDS = [
   "intake",
@@ -25,6 +26,7 @@ export interface RunStageEvent {
   message?: string;
   issueRef?: string;
   prUrl?: string;
+  previewUrl?: string;
   ts: string;
 }
 
@@ -40,6 +42,7 @@ export interface RunStageTelemetry {
   currentStage: FactoryStageId | null;
   issueRef?: string;
   prUrl?: string;
+  previewUrl?: string;
   stages: Record<FactoryStageId, StageState>;
   events: RunStageEvent[];
 }
@@ -70,7 +73,9 @@ export function parseTelemetryJsonl(raw: string): RunStageTelemetry | null {
         status: status as RunStageEvent["status"],
         message: typeof parsed.message === "string" ? parsed.message : undefined,
         issueRef: typeof parsed.issueRef === "string" ? parsed.issueRef : undefined,
-        prUrl: typeof parsed.prUrl === "string" ? parsed.prUrl : undefined,
+        prUrl: typeof parsed.prUrl === "string" ? sanitizePreviewUrl(parsed.prUrl) : undefined,
+        previewUrl:
+          typeof parsed.previewUrl === "string" ? sanitizePreviewUrl(parsed.previewUrl) : undefined,
         ts: typeof parsed.ts === "string" ? parsed.ts : new Date().toISOString(),
       });
     } catch {
@@ -87,6 +92,7 @@ export function parseTelemetryJsonl(raw: string): RunStageTelemetry | null {
   let currentStage: FactoryStageId | null = null;
   let issueRef: string | undefined;
   let prUrl: string | undefined;
+  let previewUrl: string | undefined;
 
   for (const ev of events) {
     const prev = stages[ev.stage];
@@ -100,6 +106,7 @@ export function parseTelemetryJsonl(raw: string): RunStageTelemetry | null {
     currentStage = ev.stage;
     if (ev.issueRef) issueRef = ev.issueRef;
     if (ev.prUrl) prUrl = ev.prUrl;
+    if (ev.previewUrl) previewUrl = ev.previewUrl;
   }
 
   return {
@@ -107,6 +114,7 @@ export function parseTelemetryJsonl(raw: string): RunStageTelemetry | null {
     currentStage,
     issueRef,
     prUrl,
+    previewUrl,
     stages,
     events,
   };
